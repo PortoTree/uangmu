@@ -34,8 +34,9 @@ class AudioRecordingServiceImpl implements AudioRecordingService {
     await _recorder.start(
       const RecordConfig(
         encoder: AudioEncoder.aacLc,
-        bitRate: 128000,
-        sampleRate: 44100,
+        bitRate: 64000,
+        sampleRate: 24000,
+        numChannels: 1,
       ),
       path: path,
     );

@@ -32,10 +32,8 @@ class GeminiVoiceService {
   String? _cachedActiveModelUrl;
 
   static const _candidateModels = [
-    'gemini-2.5-flash',
     'gemini-2.0-flash',
-    'gemini-2.0-flash-exp',
-    'gemini-1.5-flash-latest',
+    'gemini-2.0-flash-lite',
     'gemini-1.5-flash',
   ];
 
@@ -61,7 +59,7 @@ class GeminiVoiceService {
     for (final apiVersion in ['v1beta', 'v1']) {
       final listUrl = Uri.parse('https://generativelanguage.googleapis.com/$apiVersion/models?key=$cleanKey');
       try {
-        final res = await _httpClient.get(listUrl);
+        final res = await _httpClient.get(listUrl).timeout(const Duration(seconds: 10));
         if (res.statusCode == 200) {
           final dynamic decoded = jsonDecode(res.body);
           final models = decoded['models'] as List?;
@@ -78,12 +76,20 @@ class GeminiVoiceService {
             }
 
             if (supported.isNotEmpty) {
-              final chosen = supported.firstWhere(
-                (m) => m.contains('flash') && !m.contains('8b'),
-                orElse: () => supported.firstWhere(
-                  (m) => m.contains('flash'),
-                  orElse: () => supported.first,
-                ),
+              String? chosen;
+              for (final candidate in _candidateModels) {
+                final match = supported.firstWhere(
+                  (m) => m.contains(candidate),
+                  orElse: () => '',
+                );
+                if (match.isNotEmpty) {
+                  chosen = match;
+                  break;
+                }
+              }
+              chosen ??= supported.firstWhere(
+                (m) => m.contains('flash'),
+                orElse: () => supported.first,
               );
               _cachedActiveModelUrl = 'https://generativelanguage.googleapis.com/$apiVersion/$chosen';
               return chosen.replaceFirst('models/', '');
@@ -110,45 +116,9 @@ class GeminiVoiceService {
     if (_cachedActiveModelUrl != null) {
       return _cachedActiveModelUrl!;
     }
-
-    // Try dynamic discovery first
-    for (final apiVersion in ['v1beta', 'v1']) {
-      final listUrl = Uri.parse('https://generativelanguage.googleapis.com/$apiVersion/models?key=$apiKey');
-      try {
-        final res = await _httpClient.get(listUrl);
-        if (res.statusCode == 200) {
-          final dynamic decoded = jsonDecode(res.body);
-          final models = decoded['models'] as List?;
-          if (models != null && models.isNotEmpty) {
-            final supported = <String>[];
-            for (final m in models) {
-              if (m is Map<String, dynamic>) {
-                final name = m['name'] as String? ?? '';
-                final methods = (m['supportedGenerationMethods'] as List?)?.cast<String>() ?? [];
-                if (methods.contains('generateContent')) {
-                  supported.add(name);
-                }
-              }
-            }
-
-            if (supported.isNotEmpty) {
-              final chosen = supported.firstWhere(
-                (m) => m.contains('flash') && !m.contains('8b'),
-                orElse: () => supported.firstWhere(
-                  (m) => m.contains('flash'),
-                  orElse: () => supported.first,
-                ),
-              );
-              _cachedActiveModelUrl = 'https://generativelanguage.googleapis.com/$apiVersion/$chosen';
-              return _cachedActiveModelUrl!;
-            }
-          }
-        }
-      } catch (_) {}
-    }
-
-    // Fallback to candidate models
-    return 'https://generativelanguage.googleapis.com/v1beta/models/${_candidateModels.first}';
+    // Default directly to gemini-2.0-flash on v1beta for instant response (no round-trip delay)
+    _cachedActiveModelUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash';
+    return _cachedActiveModelUrl!;
   }
 
   String _buildSystemPrompt({
@@ -213,32 +183,43 @@ JANGAN sertakan teks di luar JSON. Kembalikan JSON valid saja.
     final url = Uri.parse('$endpoint:generateContent?key=$apiKey');
 
     try {
-      final response = await _httpClient.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(requestBody),
-      );
+      final response = await _httpClient
+          .post(
+            url,
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(requestBody),
+          )
+          .timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
         return response;
       }
 
-      // If 404, invalidate cache and try candidate fallback list
-      _cachedActiveModelUrl = null;
-      for (final model in _candidateModels) {
-        final fallbackUrl = Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey');
-        final res = await _httpClient.post(
-          fallbackUrl,
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode(requestBody),
-        );
-        if (res.statusCode == 200) {
-          _cachedActiveModelUrl = 'https://generativelanguage.googleapis.com/v1beta/models/$model';
-          return res;
+      // Only attempt fallback if the model was not found (404)
+      if (response.statusCode == 404) {
+        _cachedActiveModelUrl = null;
+        for (final model in _candidateModels) {
+          if (endpoint.contains(model)) continue; // skip already tried
+          final fallbackUrl = Uri.parse(
+              'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey');
+          try {
+            final res = await _httpClient
+                .post(
+                  fallbackUrl,
+                  headers: {'Content-Type': 'application/json'},
+                  body: jsonEncode(requestBody),
+                )
+                .timeout(const Duration(seconds: 12));
+            if (res.statusCode == 200) {
+              _cachedActiveModelUrl =
+                  'https://generativelanguage.googleapis.com/v1beta/models/$model';
+              return res;
+            }
+          } catch (_) {}
         }
       }
 
-      // If all candidates still fail, parse error message
+      // If failed, parse error message
       String message = response.body;
       try {
         final errJson = jsonDecode(response.body);
