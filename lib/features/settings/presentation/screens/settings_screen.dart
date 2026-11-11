@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../domain/repositories/settings_repository.dart';
+import '../../../voice/data/services/gemini_voice_service.dart';
 
 class SettingsScreen extends StatefulWidget {
   final SettingsRepository settingsRepository;
+  final GeminiVoiceService? geminiVoiceService;
 
   const SettingsScreen({
     super.key,
     required this.settingsRepository,
+    this.geminiVoiceService,
   });
 
   @override
@@ -19,6 +23,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isLoading = true;
   bool _isObscured = true;
   bool _hasSavedKey = false;
+
+  bool _isTesting = false;
+  String? _testResult;
+  bool _testSuccess = false;
 
   @override
   void initState() {
@@ -60,23 +68,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await widget.settingsRepository.saveGeminiApiKey(key);
     await widget.settingsRepository.setByokEnabled(_isByokEnabled);
 
+    try {
+      final service = widget.geminiVoiceService ?? context.read<GeminiVoiceService>();
+      service.clearModelCache();
+    } catch (_) {}
+
     if (mounted) {
       setState(() => _hasSavedKey = true);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Gemini API Key berhasil disimpan dengan aman!'),
+          content: Text('Gemini API Key berhasil disimpan!'),
           backgroundColor: Color(0xFF10B981),
         ),
       );
     }
   }
 
+  Future<void> _testConnection() async {
+    final key = _keyController.text.trim();
+    if (key.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Masukkan API Key terlebih dahulu')),
+      );
+      return;
+    }
+
+    setState(() {
+      _isTesting = true;
+      _testResult = null;
+    });
+
+    try {
+      final geminiService = widget.geminiVoiceService ?? context.read<GeminiVoiceService>();
+      final model = await geminiService.testApiKey(key);
+      if (mounted) {
+        setState(() {
+          _isTesting = false;
+          _testSuccess = true;
+          _testResult = 'Terhubung! Model aktif: $model';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isTesting = false;
+          _testSuccess = false;
+          _testResult = e.toString().replaceFirst('GeminiApiException: ', '');
+        });
+      }
+    }
+  }
+
   Future<void> _clearKey() async {
     await widget.settingsRepository.clearGeminiApiKey();
+    try {
+      final service = widget.geminiVoiceService ?? context.read<GeminiVoiceService>();
+      service.clearModelCache();
+    } catch (_) {}
+
     if (mounted) {
       setState(() {
         _keyController.clear();
         _hasSavedKey = false;
+        _testResult = null;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Gemini API Key telah dihapus')),
@@ -194,14 +248,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
+
+                        // Test Status Banner
+                        if (_testResult != null) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: _testSuccess ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: _testSuccess ? const Color(0xFFA7F3D0) : const Color(0xFFFECACA),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  _testSuccess ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+                                  color: _testSuccess ? const Color(0xFF059669) : Colors.red,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _testResult!,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: _testSuccess ? const Color(0xFF065F46) : Colors.red.shade900,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+
+                        // Action Buttons
                         Row(
                           children: [
                             Expanded(
+                              flex: 3,
                               child: ElevatedButton.icon(
                                 onPressed: _saveKey,
                                 icon: const Icon(Icons.save_rounded, size: 18),
-                                label: const Text('Simpan Kunci AI'),
+                                label: const Text('Simpan Kunci'),
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: theme.colorScheme.primary,
                                   foregroundColor: Colors.white,
@@ -212,8 +304,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ),
                               ),
                             ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              flex: 2,
+                              child: OutlinedButton.icon(
+                                onPressed: _isTesting ? null : _testConnection,
+                                icon: _isTesting
+                                    ? const SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      )
+                                    : const Icon(Icons.network_check_rounded, size: 18),
+                                label: Text(_isTesting ? 'Cek...' : 'Tes AI'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: theme.colorScheme.primary,
+                                  side: BorderSide(color: theme.colorScheme.primary.withValues(alpha: 0.5)),
+                                  padding: const EdgeInsets.symmetric(vertical: 14),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                              ),
+                            ),
                             if (_hasSavedKey) ...[
-                              const SizedBox(width: 10),
+                              const SizedBox(width: 6),
                               IconButton(
                                 onPressed: _clearKey,
                                 icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
@@ -258,7 +373,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           '1. Buka aistudio.google.com di browser laptop/HP kamu.\n'
                           '2. Login dengan akun Google kamu.\n'
                           '3. Klik tombol "Get API key" -> "Create API key".\n'
-                          '4. Salin kunci dan tempelkan pada kolom di atas.',
+                          '4. Salin kunci dan tempelkan pada kolom di atas.\n'
+                          '5. Klik "Tes AI" untuk memastikan koneksi aktif.',
                           style: TextStyle(fontSize: 12, color: Color(0xFF1E3A8A), height: 1.5),
                         ),
                       ],

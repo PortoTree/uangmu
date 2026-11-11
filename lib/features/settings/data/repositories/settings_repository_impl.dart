@@ -35,3 +35,4 @@ class SettingsRepositoryImpl implements SettingsRepository {
     await _storage.write(key: _byokEnabledKey, value: enabled ? 'true' : 'false');
   }
 }
+

@@ -66,6 +66,19 @@ void main() {
     test('should send text prompt to Gemini API in BYOK mode and return parsed result', () async {
       final mockClient = MockClient((request) async {
         expect(request.url.queryParameters['key'], 'FAKE_KEY');
+
+        if (request.method == 'GET') {
+          final listBody = {
+            'models': [
+              {
+                'name': 'models/gemini-2.0-flash',
+                'supportedGenerationMethods': ['generateContent'],
+              }
+            ]
+          };
+          return http.Response(jsonEncode(listBody), 200, headers: {'content-type': 'application/json'});
+        }
+
         expect(request.method, 'POST');
 
         final responseBody = {
@@ -116,6 +129,30 @@ void main() {
       expect(result.transactions.first.resolvedWalletId, 'w-1');
     });
 
+    test('testApiKey should return model name on success', () async {
+      final mockClient = MockClient((request) async {
+        expect(request.method, 'GET');
+        final listBody = {
+          'models': [
+            {
+              'name': 'models/gemini-2.0-flash',
+              'supportedGenerationMethods': ['generateContent'],
+            }
+          ]
+        };
+        return http.Response(jsonEncode(listBody), 200, headers: {'content-type': 'application/json'});
+      });
+
+      final service = GeminiVoiceService(
+        settingsRepository: settingsRepo,
+        parsingService: parsingService,
+        httpClient: mockClient,
+      );
+
+      final model = await service.testApiKey('VALID_KEY');
+      expect(model, 'gemini-2.0-flash');
+    });
+
     test('should throw meaningful error if BYOK is enabled but API key is missing', () async {
       settingsRepo.apiKey = null;
 
@@ -131,4 +168,3 @@ void main() {
     });
   });
 }
-

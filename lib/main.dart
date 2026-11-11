@@ -73,6 +73,7 @@ class UangMuApp extends StatelessWidget {
       providers: [
         RepositoryProvider<SettingsRepository>.value(value: settingsRepository),
         RepositoryProvider<CategoryRepository>.value(value: categoryRepository),
+        RepositoryProvider<GeminiVoiceService>.value(value: geminiVoiceService),
       ],
       child: MultiBlocProvider(
         providers: [

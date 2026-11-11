@@ -29,6 +29,8 @@ class GeminiVoiceService {
   final VoiceParsingService parsingService;
   final http.Client _httpClient;
 
+  String? _cachedActiveModelUrl;
+
   static const _candidateModels = [
     'gemini-2.5-flash',
     'gemini-2.0-flash',
@@ -37,13 +39,117 @@ class GeminiVoiceService {
     'gemini-1.5-flash',
   ];
 
-  static const _endpointBase = 'https://generativelanguage.googleapis.com/v1beta/models';
-
   GeminiVoiceService({
     required this.settingsRepository,
     required this.parsingService,
     http.Client? httpClient,
   }) : _httpClient = httpClient ?? http.Client();
+
+  void clearModelCache() {
+    _cachedActiveModelUrl = null;
+  }
+
+  Future<String> testApiKey(String apiKey) async {
+    final cleanKey = apiKey.trim();
+    if (cleanKey.isEmpty) {
+      throw const GeminiApiException('API Key kosong.');
+    }
+
+    String? lastErrorMsg;
+    int? lastStatus;
+
+    for (final apiVersion in ['v1beta', 'v1']) {
+      final listUrl = Uri.parse('https://generativelanguage.googleapis.com/$apiVersion/models?key=$cleanKey');
+      try {
+        final res = await _httpClient.get(listUrl);
+        if (res.statusCode == 200) {
+          final dynamic decoded = jsonDecode(res.body);
+          final models = decoded['models'] as List?;
+          if (models != null && models.isNotEmpty) {
+            final supported = <String>[];
+            for (final m in models) {
+              if (m is Map<String, dynamic>) {
+                final name = m['name'] as String? ?? '';
+                final methods = (m['supportedGenerationMethods'] as List?)?.cast<String>() ?? [];
+                if (methods.contains('generateContent')) {
+                  supported.add(name);
+                }
+              }
+            }
+
+            if (supported.isNotEmpty) {
+              final chosen = supported.firstWhere(
+                (m) => m.contains('flash') && !m.contains('8b'),
+                orElse: () => supported.firstWhere(
+                  (m) => m.contains('flash'),
+                  orElse: () => supported.first,
+                ),
+              );
+              _cachedActiveModelUrl = 'https://generativelanguage.googleapis.com/$apiVersion/$chosen';
+              return chosen.replaceFirst('models/', '');
+            }
+          }
+        } else {
+          lastStatus = res.statusCode;
+          try {
+            final errJson = jsonDecode(res.body);
+            lastErrorMsg = errJson['error']?['message'] ?? res.body;
+          } catch (_) {
+            lastErrorMsg = res.body;
+          }
+        }
+      } catch (e) {
+        lastErrorMsg = e.toString();
+      }
+    }
+
+    throw GeminiApiException(lastErrorMsg ?? 'Tidak dapat terhubung ke Google AI.', lastStatus);
+  }
+
+  Future<String> _resolveModelEndpoint(String apiKey) async {
+    if (_cachedActiveModelUrl != null) {
+      return _cachedActiveModelUrl!;
+    }
+
+    // Try dynamic discovery first
+    for (final apiVersion in ['v1beta', 'v1']) {
+      final listUrl = Uri.parse('https://generativelanguage.googleapis.com/$apiVersion/models?key=$apiKey');
+      try {
+        final res = await _httpClient.get(listUrl);
+        if (res.statusCode == 200) {
+          final dynamic decoded = jsonDecode(res.body);
+          final models = decoded['models'] as List?;
+          if (models != null && models.isNotEmpty) {
+            final supported = <String>[];
+            for (final m in models) {
+              if (m is Map<String, dynamic>) {
+                final name = m['name'] as String? ?? '';
+                final methods = (m['supportedGenerationMethods'] as List?)?.cast<String>() ?? [];
+                if (methods.contains('generateContent')) {
+                  supported.add(name);
+                }
+              }
+            }
+
+            if (supported.isNotEmpty) {
+              final chosen = supported.firstWhere(
+                (m) => m.contains('flash') && !m.contains('8b'),
+                orElse: () => supported.firstWhere(
+                  (m) => m.contains('flash'),
+                  orElse: () => supported.first,
+                ),
+              );
+              _cachedActiveModelUrl = 'https://generativelanguage.googleapis.com/$apiVersion/$chosen';
+              return _cachedActiveModelUrl!;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    // Fallback to candidate models
+    return 'https://generativelanguage.googleapis.com/v1beta/models/${_candidateModels.first}';
+  }
 
   String _buildSystemPrompt({
     required List<WalletModel> wallets,
@@ -103,41 +209,47 @@ JANGAN sertakan teks di luar JSON. Kembalikan JSON valid saja.
     String apiKey,
     Map<String, dynamic> requestBody,
   ) async {
-    http.Response? lastResponse;
+    final endpoint = await _resolveModelEndpoint(apiKey);
+    final url = Uri.parse('$endpoint:generateContent?key=$apiKey');
 
-    for (final model in _candidateModels) {
-      final url = Uri.parse('$_endpointBase/$model:generateContent?key=$apiKey');
-      try {
-        final response = await _httpClient.post(
-          url,
+    try {
+      final response = await _httpClient.post(
+        url,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(requestBody),
+      );
+
+      if (response.statusCode == 200) {
+        return response;
+      }
+
+      // If 404, invalidate cache and try candidate fallback list
+      _cachedActiveModelUrl = null;
+      for (final model in _candidateModels) {
+        final fallbackUrl = Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey');
+        final res = await _httpClient.post(
+          fallbackUrl,
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode(requestBody),
         );
-
-        if (response.statusCode == 200) {
-          return response;
-        }
-
-        lastResponse = response;
-        if (response.statusCode == 404) {
-          // Model not found in this API version / endpoint, try next candidate
-          continue;
-        }
-
-        // Other client or quota error (e.g. 400, 403, 429), break immediately
-        break;
-      } catch (e) {
-        // Network or client exception
-        if (model == _candidateModels.last) {
-          throw GeminiApiException('Koneksi ke Gemini AI gagal: $e');
+        if (res.statusCode == 200) {
+          _cachedActiveModelUrl = 'https://generativelanguage.googleapis.com/v1beta/models/$model';
+          return res;
         }
       }
-    }
 
-    throw GeminiApiException(
-      'Gagal memproses dengan Gemini: ${lastResponse?.body ?? "Tidak ada model yang merespons"}',
-      lastResponse?.statusCode,
-    );
+      // If all candidates still fail, parse error message
+      String message = response.body;
+      try {
+        final errJson = jsonDecode(response.body);
+        message = errJson['error']?['message'] ?? response.body;
+      } catch (_) {}
+
+      throw GeminiApiException(message, response.statusCode);
+    } catch (e) {
+      if (e is GeminiApiException) rethrow;
+      throw GeminiApiException('Koneksi ke Gemini AI gagal: $e');
+    }
   }
 
   Future<ParsedVoiceResult> processTextPrompt(
@@ -201,7 +313,7 @@ JANGAN sertakan teks di luar JSON. Kembalikan JSON valid saja.
           'parts': [
             {
               'inline_data': {
-                'mime_type': 'audio/mp4', // M4A AAC audio container
+                'mime_type': 'audio/mp4',
                 'data': base64Audio,
               }
             },
