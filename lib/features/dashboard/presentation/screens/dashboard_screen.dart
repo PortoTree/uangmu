@@ -7,6 +7,11 @@ import 'package:uangmu/features/wallet/presentation/bloc/wallet_state.dart';
 import 'package:uangmu/features/wallet/presentation/screens/wallet_management_screen.dart';
 import 'package:uangmu/features/wallet/presentation/widgets/add_wallet_bottom_sheet.dart';
 import 'package:uangmu/features/wallet/presentation/widgets/wallet_card.dart';
+import 'package:uangmu/features/transaction/presentation/bloc/transaction_bloc.dart';
+import 'package:uangmu/features/transaction/presentation/bloc/transaction_event.dart';
+import 'package:uangmu/features/transaction/presentation/bloc/transaction_state.dart';
+import 'package:uangmu/features/transaction/presentation/widgets/add_transaction_bottom_sheet.dart';
+import 'package:uangmu/features/transaction/presentation/widgets/transaction_list_item.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
@@ -19,6 +24,17 @@ class DashboardScreen extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => const AddWalletBottomSheet(),
+    );
+  }
+
+  void _showAddTransactionSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => const AddTransactionBottomSheet(),
     );
   }
 
@@ -71,7 +87,7 @@ class DashboardScreen extends StatelessWidget {
         ],
       ),
       body: BlocBuilder<WalletBloc, WalletState>(
-        builder: (context, state) {
+        builder: (context, walletState) {
           return SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             child: Column(
@@ -117,7 +133,7 @@ class DashboardScreen extends StatelessWidget {
                                 const Icon(Icons.check_circle_rounded, color: Colors.green, size: 12),
                                 const SizedBox(width: 4),
                                 Text(
-                                  '${state.wallets.length} Dompet',
+                                  '${walletState.wallets.length} Dompet',
                                   style: const TextStyle(
                                     color: Colors.green,
                                     fontSize: 11,
@@ -131,7 +147,7 @@ class DashboardScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        CurrencyFormatter.format(state.totalBalance),
+                        CurrencyFormatter.format(walletState.totalBalance),
                         style: const TextStyle(
                           fontSize: 30,
                           fontWeight: FontWeight.w800,
@@ -139,10 +155,10 @@ class DashboardScreen extends StatelessWidget {
                           color: Colors.black87,
                         ),
                       ),
-                      if (state.defaultWallet != null) ...[
+                      if (walletState.defaultWallet != null) ...[
                         const SizedBox(height: 8),
                         Text(
-                          'Dompet Utama: ${state.defaultWallet!.name}',
+                          'Dompet Utama: ${walletState.defaultWallet!.name}',
                           style: TextStyle(
                             color: theme.colorScheme.primary,
                             fontSize: 12,
@@ -183,7 +199,7 @@ class DashboardScreen extends StatelessWidget {
                 const SizedBox(height: 12),
 
                 // Wallets Horizontal Scroll or Empty Placeholder
-                if (state.wallets.isEmpty)
+                if (walletState.wallets.isEmpty)
                   InkWell(
                     onTap: () => _showAddWalletSheet(context),
                     borderRadius: BorderRadius.circular(20),
@@ -229,10 +245,10 @@ class DashboardScreen extends StatelessWidget {
                     child: ListView.builder(
                       scrollDirection: Axis.horizontal,
                       clipBehavior: Clip.none,
-                      itemCount: state.wallets.length + 1,
+                      itemCount: walletState.wallets.length + 1,
                       itemBuilder: (context, index) {
-                        if (index < state.wallets.length) {
-                          final wallet = state.wallets[index];
+                        if (index < walletState.wallets.length) {
+                          final wallet = walletState.wallets[index];
                           return WalletCard(
                             wallet: wallet,
                             onSetDefault: wallet.isDefault
@@ -281,58 +297,83 @@ class DashboardScreen extends StatelessWidget {
 
                 const SizedBox(height: 32),
 
-                // Transactions Placeholder for Ticket 02
+                // Transactions Header with Add Transaction Button
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text(
-                      'Transaksi Terkini',
+                      'Riwayat Transaksi',
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.bold,
                         color: Colors.black87,
                       ),
                     ),
-                    Text(
-                      'Hari Ini',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Colors.grey.shade600,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    TextButton.icon(
+                      onPressed: () => _showAddTransactionSheet(context),
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Catat Manual'),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Column(
-                    children: [
-                      Icon(Icons.receipt_long_rounded, size: 40, color: Colors.grey.shade300),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Belum Ada Transaksi',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Pencatatan manual dan suara siap dibangun di Tiket berikutnya!',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
-                      ),
-                    ],
-                  ),
+                const SizedBox(height: 8),
+
+                // Transaction List from TransactionBloc
+                BlocBuilder<TransactionBloc, TransactionState>(
+                  builder: (context, txState) {
+                    if (txState.transactions.isEmpty) {
+                      return Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Column(
+                          children: [
+                            Icon(Icons.receipt_long_rounded, size: 40, color: Colors.grey.shade300),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Belum Ada Transaksi',
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Mulai catat transaksi manual atau via tombol mikrofon di bawah!',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+
+                    return ListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: txState.transactions.length,
+                      itemBuilder: (context, index) {
+                        final tx = txState.transactions[index];
+                        return TransactionListItem(
+                          transaction: tx,
+                          onDelete: () {
+                            context.read<TransactionBloc>().add(DeleteTransactionEvent(tx.id));
+                          },
+                        );
+                      },
+                    );
+                  },
                 ),
                 const SizedBox(height: 80), // Padding for floating action mic button
               ],
             ),
           );
         },
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => _showAddTransactionSheet(context),
+        backgroundColor: theme.colorScheme.primary,
+        child: const Icon(Icons.add, color: Colors.white, size: 28),
       ),
     );
   }

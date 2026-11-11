@@ -6,9 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] Buat tabel dan DAO `categories` dan `transactions` di Drift lokal serta skema Supabase.
-- [ ] Buat data preset kategori awal (Makanan, Transportasi, Belanja, Tagihan, Gaji, dll).
-- [ ] Implementasikan form pencatatan transaksi manual (tipe, nominal, dompet, kategori, catatan, tanggal).
-- [ ] Pengurangan / penambahan saldo dompet terjadi secara atomik saat transaksi dicatat atau dihapus.
-- [ ] Daftar transaksi harian tampil realtime di dashboard.
+- [x] Buat tabel dan DAO `categories` dan `transactions` di Drift lokal serta skema Supabase.
+- [x] Buat data preset kategori awal (Makanan, Transportasi, Belanja, Tagihan, Gaji, dll).
+- [x] Implementasikan form pencatatan transaksi manual (tipe, nominal, dompet, kategori, catatan, tanggal).
+- [x] Pengurangan / penambahan saldo dompet terjadi secara atomik saat transaksi dicatat atau dihapus.
+- [x] Daftar transaksi harian tampil realtime di dashboard.
 

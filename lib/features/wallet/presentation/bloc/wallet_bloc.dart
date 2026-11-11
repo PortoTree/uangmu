@@ -103,3 +103,4 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     return super.close();
   }
 }
+

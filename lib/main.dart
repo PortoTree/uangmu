@@ -5,21 +5,41 @@ import 'core/database/app_database.dart';
 import 'features/wallet/data/repositories/wallet_repository_impl.dart';
 import 'features/wallet/presentation/bloc/wallet_bloc.dart';
 import 'features/wallet/presentation/bloc/wallet_event.dart';
+import 'features/category/data/repositories/category_repository_impl.dart';
+import 'features/transaction/data/repositories/transaction_repository_impl.dart';
+import 'features/transaction/presentation/bloc/transaction_bloc.dart';
+import 'features/transaction/presentation/bloc/transaction_event.dart';
 import 'features/dashboard/presentation/screens/dashboard_screen.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final database = AppDatabase();
   final walletRepository = WalletRepositoryImpl(database: database);
+  final categoryRepository = CategoryRepositoryImpl(database: database);
+  final transactionRepository = TransactionRepositoryImpl(database: database);
 
-  runApp(UangMuApp(walletRepository: walletRepository));
+  // Seed default categories if empty
+  await categoryRepository.initDefaultCategories();
+
+  runApp(UangMuApp(
+    walletRepository: walletRepository,
+    categoryRepository: categoryRepository,
+    transactionRepository: transactionRepository,
+  ));
 }
 
 class UangMuApp extends StatelessWidget {
   final WalletRepositoryImpl walletRepository;
+  final CategoryRepositoryImpl categoryRepository;
+  final TransactionRepositoryImpl transactionRepository;
 
-  const UangMuApp({super.key, required this.walletRepository});
+  const UangMuApp({
+    super.key,
+    required this.walletRepository,
+    required this.categoryRepository,
+    required this.transactionRepository,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +47,12 @@ class UangMuApp extends StatelessWidget {
       providers: [
         BlocProvider<WalletBloc>(
           create: (_) => WalletBloc(walletRepository: walletRepository)..add(const LoadWalletsEvent()),
+        ),
+        BlocProvider<TransactionBloc>(
+          create: (_) => TransactionBloc(
+            transactionRepository: transactionRepository,
+            categoryRepository: categoryRepository,
+          )..add(const LoadTransactionsEvent()),
         ),
       ],
       child: MaterialApp(

@@ -55,3 +55,4 @@ class WalletsUpdatedEvent extends WalletEvent {
   @override
   List<Object?> get props => [wallets];
 }
+

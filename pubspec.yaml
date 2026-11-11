@@ -44,7 +44,7 @@ dependencies:
   supabase_flutter: ^2.18.3
   flutter_secure_storage: ^11.2.0
   connectivity_plus: ^7.3.2
-  permission_handler: ^13.0.2
+  permission_handler: 11.3.1
   record: ^6.2.1
   audioplayers: ^6.7.1
   drift: any

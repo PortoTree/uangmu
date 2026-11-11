@@ -14,3 +14,4 @@ abstract class WalletRepository {
   Future<void> setDefaultWallet(String walletId);
   Future<void> deleteWallet(String walletId);
 }
+

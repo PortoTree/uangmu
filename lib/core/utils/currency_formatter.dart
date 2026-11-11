@@ -11,3 +11,4 @@ class CurrencyFormatter {
     return _idrFormat.format(amount);
   }
 }
+
