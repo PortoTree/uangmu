@@ -49,6 +49,7 @@ dependencies:
   audioplayers: ^6.7.1
   drift: any
   drift_flutter: any
+  equatable: ^3.0.0
 
 dev_dependencies:
   flutter_test:

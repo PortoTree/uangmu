@@ -6,9 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] Setup dependensi Drift, Supabase, dan Flutter BLoC.
-- [ ] Buat tabel dan DAO `wallets` di Drift lokal dengan dukungan offline-first.
-- [ ] Siapkan skema tabel `wallets` dan integrasi Supabase.
-- [ ] Pengguna dapat menambah dompet baru dan menetapkan salah satu dompet sebagai default.
-- [ ] Ringkasan daftar dompet dan total saldo tampil di Dashboard.
+- [x] Setup dependensi Drift, Supabase, dan Flutter BLoC.
+- [x] Buat tabel dan DAO `wallets` di Drift lokal dengan dukungan offline-first.
+- [x] Siapkan skema tabel `wallets` dan integrasi Supabase.
+- [x] Pengguna dapat menambah dompet baru dan menetapkan salah satu dompet sebagai default.
+- [x] Ringkasan daftar dompet dan total saldo tampil di Dashboard.
 
