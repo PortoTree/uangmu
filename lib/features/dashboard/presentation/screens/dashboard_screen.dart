@@ -12,6 +12,7 @@ import 'package:uangmu/features/transaction/presentation/bloc/transaction_event.
 import 'package:uangmu/features/transaction/presentation/bloc/transaction_state.dart';
 import 'package:uangmu/features/transaction/presentation/widgets/add_transaction_bottom_sheet.dart';
 import 'package:uangmu/features/transaction/presentation/widgets/transaction_list_item.dart';
+import 'package:uangmu/features/transaction/domain/models/transaction_model.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
@@ -356,9 +357,7 @@ class DashboardScreen extends StatelessWidget {
                         final tx = txState.transactions[index];
                         return TransactionListItem(
                           transaction: tx,
-                          onDelete: () {
-                            context.read<TransactionBloc>().add(DeleteTransactionEvent(tx.id));
-                          },
+                          onDelete: () => _confirmDeleteTransaction(context, tx),
                         );
                       },
                     );
@@ -374,6 +373,43 @@ class DashboardScreen extends StatelessWidget {
         onPressed: () => _showAddTransactionSheet(context),
         backgroundColor: theme.colorScheme.primary,
         child: const Icon(Icons.add, color: Colors.white, size: 28),
+      ),
+    );
+  }
+
+  void _confirmDeleteTransaction(BuildContext context, TransactionModel tx) {
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Hapus Transaksi?', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Text(
+          'Yakin ingin menghapus transaksi "${tx.notes?.isNotEmpty == true ? tx.notes : (tx.category?.name ?? 'ini')}"? Saldo dompet akan disesuaikan kembali.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Batal', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(dialogCtx).pop();
+              context.read<TransactionBloc>().add(DeleteTransactionEvent(tx.id));
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Transaksi berhasil dihapus'),
+                  duration: Duration(seconds: 2),
+                ),
+              );
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFEF4444),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            child: const Text('Hapus'),
+          ),
+        ],
       ),
     );
   }

@@ -44,7 +44,12 @@ class TransactionListItem extends StatelessWidget {
     final isExpense = transaction.isExpense;
     final color = isExpense ? const Color(0xFFEF4444) : const Color(0xFF10B981);
     final sign = isExpense ? '-' : '+';
-    final dateFormatted = DateFormat('dd MMM, HH:mm', 'id_ID').format(transaction.transactionDate);
+    String dateFormatted;
+    try {
+      dateFormatted = DateFormat('dd MMM, HH:mm', 'id_ID').format(transaction.transactionDate);
+    } catch (_) {
+      dateFormatted = DateFormat('dd MMM, HH:mm').format(transaction.transactionDate);
+    }
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -95,35 +100,32 @@ class TransactionListItem extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 3),
-                Row(
-                  children: [
-                    Text(
-                      transaction.category?.name ?? 'Lainnya',
-                      style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                    ),
-                    const SizedBox(width: 6),
-                    Text('•', style: TextStyle(fontSize: 11, color: Colors.grey.shade400)),
-                    const SizedBox(width: 6),
-                    Text(
-                      transaction.wallet?.name ?? 'Dompet',
+                Builder(
+                  builder: (context) {
+                    final subtitleParts = <String>[];
+                    if (transaction.notes?.isNotEmpty == true && transaction.category != null) {
+                      subtitleParts.add(transaction.category!.name);
+                    }
+                    if (transaction.wallet != null) {
+                      subtitleParts.add(transaction.wallet!.name);
+                    }
+                    subtitleParts.add(dateFormatted);
+
+                    return Text(
+                      subtitleParts.join(' • '),
                       style: TextStyle(
                         fontSize: 11,
-                        color: Theme.of(context).colorScheme.primary,
-                        fontWeight: FontWeight.w600,
+                        color: Colors.grey.shade600,
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text('•', style: TextStyle(fontSize: 11, color: Colors.grey.shade400)),
-                    const SizedBox(width: 6),
-                    Text(
-                      dateFormatted,
-                      style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
-                    ),
-                  ],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    );
+                  },
                 ),
               ],
             ),
           ),
+          const SizedBox(width: 8),
 
           // Amount & Delete action
           Column(
