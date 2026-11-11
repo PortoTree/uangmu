@@ -65,8 +65,7 @@ class VoiceBloc extends Bloc<VoiceEvent, VoiceState> {
 
       final result = await geminiVoiceService.processAudioFile(
         file,
-        wallets: event.wallets,
-        categories: event.categories,
+        context: event.context,
       );
 
       emit(VoiceSuccess(result: result));
@@ -85,7 +84,7 @@ class VoiceBloc extends Bloc<VoiceEvent, VoiceState> {
       await recordingService.cancelRecording();
       emit(const VoiceInitial());
     } catch (e) {
-      emit(VoiceInitial());
+      emit(const VoiceInitial());
     }
   }
 
@@ -97,8 +96,7 @@ class VoiceBloc extends Bloc<VoiceEvent, VoiceState> {
     try {
       final result = await geminiVoiceService.processTextPrompt(
         event.text,
-        wallets: event.wallets,
-        categories: event.categories,
+        context: event.context,
       );
       emit(VoiceSuccess(result: result));
     } on GeminiApiKeyMissingException catch (e) {

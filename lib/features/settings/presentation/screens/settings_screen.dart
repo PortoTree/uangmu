@@ -65,12 +65,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return;
     }
 
+    final service = widget.geminiVoiceService ?? (context.mounted ? context.read<GeminiVoiceService>() : null);
     await widget.settingsRepository.saveGeminiApiKey(key);
     await widget.settingsRepository.setByokEnabled(_isByokEnabled);
 
     try {
-      final service = widget.geminiVoiceService ?? context.read<GeminiVoiceService>();
-      service.clearModelCache();
+      service?.clearModelCache();
     } catch (_) {}
 
     if (mounted) {
@@ -120,10 +120,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _clearKey() async {
+    final service = widget.geminiVoiceService ?? (context.mounted ? context.read<GeminiVoiceService>() : null);
     await widget.settingsRepository.clearGeminiApiKey();
     try {
-      final service = widget.geminiVoiceService ?? context.read<GeminiVoiceService>();
-      service.clearModelCache();
+      service?.clearModelCache();
     } catch (_) {}
 
     if (mounted) {

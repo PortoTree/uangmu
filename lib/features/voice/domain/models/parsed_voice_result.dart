@@ -1,3 +1,5 @@
+import 'package:uangmu/features/transaction/domain/models/transaction_model.dart';
+
 enum VoiceIntent {
   recordTransaction,
   financialQuery,
@@ -5,7 +7,7 @@ enum VoiceIntent {
 }
 
 class ParsedTransactionItem {
-  final String type; // 'expense' or 'income'
+  final TransactionType type;
   final double amount;
   final String notes;
   final String? categoryHint;
@@ -27,10 +29,11 @@ class ParsedTransactionItem {
     required this.resolvedDate,
   });
 
-  bool get isExpense => type == 'expense';
+  bool get isExpense => type == TransactionType.expense;
+  bool get isIncome => type == TransactionType.income;
 
   ParsedTransactionItem copyWith({
-    String? type,
+    TransactionType? type,
     double? amount,
     String? notes,
     String? categoryHint,

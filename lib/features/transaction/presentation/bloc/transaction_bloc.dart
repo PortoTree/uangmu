@@ -18,6 +18,7 @@ class TransactionBloc extends Bloc<TransactionEvent, TransactionState> {
     on<TransactionsUpdatedEvent>(_onTransactionsUpdated);
     on<LoadCategoriesEvent>(_onLoadCategories);
     on<CreateTransactionEvent>(_onCreateTransaction);
+    on<CreateBatchTransactionsEvent>(_onCreateBatchTransactions);
     on<DeleteTransactionEvent>(_onDeleteTransaction);
 
     // Watch transactions stream
@@ -88,6 +89,20 @@ class TransactionBloc extends Bloc<TransactionEvent, TransactionState> {
         notes: event.notes,
         transactionDate: event.transactionDate,
       );
+    } catch (e) {
+      emit(state.copyWith(
+        status: TransactionStatus.error,
+        errorMessage: e.toString(),
+      ));
+    }
+  }
+
+  Future<void> _onCreateBatchTransactions(
+    CreateBatchTransactionsEvent event,
+    Emitter<TransactionState> emit,
+  ) async {
+    try {
+      await transactionRepository.createBatchTransactions(event.drafts);
     } catch (e) {
       emit(state.copyWith(
         status: TransactionStatus.error,

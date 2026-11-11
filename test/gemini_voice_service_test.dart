@@ -5,6 +5,7 @@ import 'package:http/testing.dart';
 import 'package:uangmu/features/wallet/domain/models/wallet_model.dart';
 import 'package:uangmu/features/category/domain/models/category_model.dart';
 import 'package:uangmu/features/voice/domain/models/parsed_voice_result.dart';
+import 'package:uangmu/features/voice/domain/models/voice_parsing_context.dart';
 import 'package:uangmu/features/voice/domain/services/voice_parsing_service.dart';
 import 'package:uangmu/features/voice/data/services/gemini_voice_service.dart';
 import 'package:uangmu/features/settings/domain/repositories/settings_repository.dart';
@@ -33,6 +34,7 @@ void main() {
   group('GeminiVoiceService', () {
     late FakeSettingsRepo settingsRepo;
     late VoiceParsingService parsingService;
+    late VoiceParsingContext parsingContext;
     final now = DateTime(2026, 11, 11);
 
     final wallets = [
@@ -61,6 +63,10 @@ void main() {
     setUp(() {
       settingsRepo = FakeSettingsRepo()..apiKey = 'FAKE_KEY';
       parsingService = VoiceParsingService();
+      parsingContext = VoiceParsingContext(
+        wallets: wallets,
+        categories: categories,
+      );
     });
 
     test('should send text prompt to Gemini API in BYOK mode and return parsed result', () async {
@@ -118,8 +124,7 @@ void main() {
 
       final result = await service.processTextPrompt(
         'beli sate ayam dua puluh lima ribu pakai seabank',
-        wallets: wallets,
-        categories: categories,
+        context: parsingContext,
       );
 
       expect(result.intent, VoiceIntent.recordTransaction);
@@ -162,8 +167,26 @@ void main() {
       );
 
       expect(
-        () => service.processTextPrompt('test', wallets: wallets, categories: categories),
+        () => service.processTextPrompt('test', context: parsingContext),
         throwsA(isA<GeminiApiKeyMissingException>()),
+      );
+    });
+
+    test('should throw informative error if BYOK is disabled', () async {
+      settingsRepo.byok = false;
+
+      final service = GeminiVoiceService(
+        settingsRepository: settingsRepo,
+        parsingService: parsingService,
+      );
+
+      expect(
+        () => service.processTextPrompt('test', context: parsingContext),
+        throwsA(isA<GeminiApiException>().having(
+          (e) => e.message,
+          'message',
+          contains('Mode BYOK dinonaktifkan'),
+        )),
       );
     });
   });

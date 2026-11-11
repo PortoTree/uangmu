@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import '../../domain/models/transaction_model.dart';
+import '../../domain/repositories/transaction_repository.dart';
 
 abstract class TransactionEvent extends Equatable {
   const TransactionEvent();
@@ -49,6 +50,15 @@ class CreateTransactionEvent extends TransactionEvent {
 
   @override
   List<Object?> get props => [walletId, categoryId, type, amount, notes, transactionDate];
+}
+
+class CreateBatchTransactionsEvent extends TransactionEvent {
+  final List<TransactionDraft> drafts;
+
+  const CreateBatchTransactionsEvent(this.drafts);
+
+  @override
+  List<Object?> get props => [drafts];
 }
 
 class DeleteTransactionEvent extends TransactionEvent {

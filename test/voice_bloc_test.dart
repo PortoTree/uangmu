@@ -2,7 +2,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uangmu/features/wallet/domain/models/wallet_model.dart';
 import 'package:uangmu/features/category/domain/models/category_model.dart';
+import 'package:uangmu/features/transaction/domain/models/transaction_model.dart';
 import 'package:uangmu/features/voice/domain/models/parsed_voice_result.dart';
+import 'package:uangmu/features/voice/domain/models/voice_parsing_context.dart';
 import 'package:uangmu/features/voice/data/services/gemini_voice_service.dart';
 import 'package:uangmu/features/voice/data/services/audio_recording_service.dart';
 import 'package:uangmu/features/voice/presentation/bloc/voice_bloc.dart';
@@ -52,9 +54,7 @@ class FakeGeminiVoiceService extends GeminiVoiceService {
   @override
   Future<ParsedVoiceResult> processAudioFile(
     File audioFile, {
-    required List<WalletModel> wallets,
-    required List<CategoryModel> categories,
-    DateTime? referenceDate,
+    required VoiceParsingContext context,
   }) async {
     if (errorToThrow != null) throw errorToThrow!;
     return mockResult ??
@@ -67,9 +67,7 @@ class FakeGeminiVoiceService extends GeminiVoiceService {
   @override
   Future<ParsedVoiceResult> processTextPrompt(
     String transcript, {
-    required List<WalletModel> wallets,
-    required List<CategoryModel> categories,
-    DateTime? referenceDate,
+    required VoiceParsingContext context,
   }) async {
     if (errorToThrow != null) throw errorToThrow!;
     return mockResult ??
@@ -98,6 +96,7 @@ void main() {
     late MockAudioRecordingService recordingService;
     late FakeGeminiVoiceService geminiService;
     late VoiceBloc voiceBloc;
+    late VoiceParsingContext parsingContext;
     final now = DateTime(2026, 11, 11);
 
     final wallets = [
@@ -130,6 +129,10 @@ void main() {
         recordingService: recordingService,
         geminiVoiceService: geminiService,
       );
+      parsingContext = VoiceParsingContext(
+        wallets: wallets,
+        categories: categories,
+      );
     });
 
     tearDown(() {
@@ -159,7 +162,7 @@ void main() {
         intent: VoiceIntent.recordTransaction,
         transactions: [
           ParsedTransactionItem(
-            type: 'expense',
+            type: TransactionType.expense,
             amount: 20000,
             notes: 'Nasi padang',
             resolvedDate: DateTime(2026, 11, 11),
@@ -171,8 +174,7 @@ void main() {
       await Future.delayed(const Duration(milliseconds: 50));
 
       voiceBloc.add(StopRecordingVoiceEvent(
-        wallets: wallets,
-        categories: categories,
+        context: parsingContext,
       ));
 
       await expectLater(
@@ -193,8 +195,7 @@ void main() {
 
       voiceBloc.add(ProcessTextVoiceEvent(
         text: 'beli kopi',
-        wallets: wallets,
-        categories: categories,
+        context: parsingContext,
       ));
 
       await expectLater(

@@ -1,9 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
-import 'package:uangmu/features/wallet/domain/models/wallet_model.dart';
-import 'package:uangmu/features/category/domain/models/category_model.dart';
 import 'package:uangmu/features/voice/domain/models/parsed_voice_result.dart';
+import 'package:uangmu/features/voice/domain/models/voice_parsing_context.dart';
 import 'package:uangmu/features/voice/domain/services/voice_parsing_service.dart';
 import 'package:uangmu/features/settings/domain/repositories/settings_repository.dart';
 
@@ -32,8 +31,8 @@ class GeminiVoiceService {
   String? _cachedActiveModelUrl;
 
   static const _candidateModels = [
+    'gemini-2.5-flash',
     'gemini-2.0-flash',
-    'gemini-2.0-flash-lite',
     'gemini-1.5-flash',
   ];
 
@@ -47,7 +46,7 @@ class GeminiVoiceService {
     _cachedActiveModelUrl = null;
   }
 
-  Future<String> testApiKey(String apiKey) async {
+  Future<String> _findSupportedFlashEndpoint(String apiKey) async {
     final cleanKey = apiKey.trim();
     if (cleanKey.isEmpty) {
       throw const GeminiApiException('API Key kosong.');
@@ -91,8 +90,9 @@ class GeminiVoiceService {
                 (m) => m.contains('flash'),
                 orElse: () => supported.first,
               );
-              _cachedActiveModelUrl = 'https://generativelanguage.googleapis.com/$apiVersion/$chosen';
-              return chosen.replaceFirst('models/', '');
+              final modelEndpoint = 'https://generativelanguage.googleapis.com/$apiVersion/$chosen';
+              _cachedActiveModelUrl = modelEndpoint;
+              return modelEndpoint;
             }
           }
         } else {
@@ -112,21 +112,29 @@ class GeminiVoiceService {
     throw GeminiApiException(lastErrorMsg ?? 'Tidak dapat terhubung ke Google AI.', lastStatus);
   }
 
+  Future<String> testApiKey(String apiKey) async {
+    final endpoint = await _findSupportedFlashEndpoint(apiKey);
+    final uri = Uri.parse(endpoint);
+    final segments = uri.pathSegments;
+    return segments.isNotEmpty ? segments.last.replaceFirst('models/', '') : _candidateModels.first;
+  }
+
   Future<String> _resolveModelEndpoint(String apiKey) async {
     if (_cachedActiveModelUrl != null) {
       return _cachedActiveModelUrl!;
     }
-    // Default directly to gemini-2.0-flash on v1beta for instant response (no round-trip delay)
-    _cachedActiveModelUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash';
-    return _cachedActiveModelUrl!;
+    try {
+      return await _findSupportedFlashEndpoint(apiKey);
+    } catch (_) {
+      // Fallback to top candidate if discovery fails or network issues
+      _cachedActiveModelUrl = 'https://generativelanguage.googleapis.com/v1beta/models/${_candidateModels.first}';
+      return _cachedActiveModelUrl!;
+    }
   }
 
-  String _buildSystemPrompt({
-    required List<WalletModel> wallets,
-    required List<CategoryModel> categories,
-  }) {
-    final walletList = wallets.map((w) => '${w.name}${w.isDefault ? " (Default)" : ""}').join(', ');
-    final catList = categories.map((c) => '${c.name} (${c.type})').join(', ');
+  String _buildSystemPrompt(VoiceParsingContext context) {
+    final walletList = context.wallets.map((w) => '${w.name}${w.isDefault ? " (Default)" : ""}').join(', ');
+    final catList = context.categories.map((c) => '${c.name} (${c.type})').join(', ');
 
     return '''
 Kamu adalah Asisten Finansial Cerdas (UangMu). Tugasmu mengekstrak ucapan atau audio pengguna berbahasa Indonesia menjadi JSON terstruktur murni.
@@ -195,7 +203,7 @@ JANGAN sertakan teks di luar JSON. Kembalikan JSON valid saja.
         return response;
       }
 
-      // Only attempt fallback if the model was not found (404)
+      // If 404, invalidate cache and try next candidate models once
       if (response.statusCode == 404) {
         _cachedActiveModelUrl = null;
         for (final model in _candidateModels) {
@@ -219,7 +227,7 @@ JANGAN sertakan teks di luar JSON. Kembalikan JSON valid saja.
         }
       }
 
-      // If failed, parse error message
+      // If all candidates still fail, parse error message
       String message = response.body;
       try {
         final errJson = jsonDecode(response.body);
@@ -235,12 +243,10 @@ JANGAN sertakan teks di luar JSON. Kembalikan JSON valid saja.
 
   Future<ParsedVoiceResult> processTextPrompt(
     String transcript, {
-    required List<WalletModel> wallets,
-    required List<CategoryModel> categories,
-    DateTime? referenceDate,
+    required VoiceParsingContext context,
   }) async {
     final apiKey = await _getApiKey();
-    final systemPrompt = _buildSystemPrompt(wallets: wallets, categories: categories);
+    final systemPrompt = _buildSystemPrompt(context);
 
     final requestBody = {
       'contents': [
@@ -269,24 +275,20 @@ JANGAN sertakan teks di luar JSON. Kembalikan JSON valid saja.
 
     return parsingService.parseNluResponse(
       jsonText,
-      wallets: wallets,
-      categories: categories,
-      referenceDate: referenceDate,
+      context: context,
       rawTranscript: transcript,
     );
   }
 
   Future<ParsedVoiceResult> processAudioFile(
     File audioFile, {
-    required List<WalletModel> wallets,
-    required List<CategoryModel> categories,
-    DateTime? referenceDate,
+    required VoiceParsingContext context,
   }) async {
     final apiKey = await _getApiKey();
     final bytes = await audioFile.readAsBytes();
     final base64Audio = base64Encode(bytes);
 
-    final systemPrompt = _buildSystemPrompt(wallets: wallets, categories: categories);
+    final systemPrompt = _buildSystemPrompt(context);
 
     final requestBody = {
       'contents': [
@@ -299,7 +301,7 @@ JANGAN sertakan teks di luar JSON. Kembalikan JSON valid saja.
               }
             },
             {
-              'text': '$systemPrompt\n\nTranskripsikan audio di atas dan ekstrak datanya ke JSON sesuai instruksi.'
+              'text': '$systemPrompt\n\nTranskripsikan audio di atas dengan akurat dan ekstrak datanya ke JSON sesuai instruksi. Pastikan field "raw_transcript" berisi transkripsi teks ucapan asli pengguna dalam Bahasa Indonesia.'
             }
           ]
         }
@@ -323,14 +325,19 @@ JANGAN sertakan teks di luar JSON. Kembalikan JSON valid saja.
 
     return parsingService.parseNluResponse(
       jsonText,
-      wallets: wallets,
-      categories: categories,
-      referenceDate: referenceDate,
+      context: context,
       rawTranscript: 'Rekaman Suara',
     );
   }
 
   Future<String> _getApiKey() async {
+    final isByok = await settingsRepository.isByokEnabled();
+    if (!isByok) {
+      throw const GeminiApiException(
+        'Mode BYOK dinonaktifkan. Mode server default belum dikonfigurasi. Silakan aktifkan BYOK di Pengaturan.',
+      );
+    }
+
     final key = await settingsRepository.getGeminiApiKey();
     if (key == null || key.trim().isEmpty) {
       throw const GeminiApiKeyMissingException();

@@ -1,6 +1,5 @@
 import 'package:equatable/equatable.dart';
-import 'package:uangmu/features/wallet/domain/models/wallet_model.dart';
-import 'package:uangmu/features/category/domain/models/category_model.dart';
+import '../../domain/models/voice_parsing_context.dart';
 
 abstract class VoiceEvent extends Equatable {
   const VoiceEvent();
@@ -19,16 +18,12 @@ class StartRecordingVoiceEvent extends VoiceEvent {
 }
 
 class StopRecordingVoiceEvent extends VoiceEvent {
-  final List<WalletModel> wallets;
-  final List<CategoryModel> categories;
+  final VoiceParsingContext context;
 
-  const StopRecordingVoiceEvent({
-    required this.wallets,
-    required this.categories,
-  });
+  const StopRecordingVoiceEvent({required this.context});
 
   @override
-  List<Object?> get props => [wallets, categories];
+  List<Object?> get props => [context];
 }
 
 class CancelRecordingVoiceEvent extends VoiceEvent {
@@ -37,20 +32,17 @@ class CancelRecordingVoiceEvent extends VoiceEvent {
 
 class ProcessTextVoiceEvent extends VoiceEvent {
   final String text;
-  final List<WalletModel> wallets;
-  final List<CategoryModel> categories;
+  final VoiceParsingContext context;
 
   const ProcessTextVoiceEvent({
     required this.text,
-    required this.wallets,
-    required this.categories,
+    required this.context,
   });
 
   @override
-  List<Object?> get props => [text, wallets, categories];
+  List<Object?> get props => [text, context];
 }
 
 class ResetVoiceEvent extends VoiceEvent {
   const ResetVoiceEvent();
 }
-

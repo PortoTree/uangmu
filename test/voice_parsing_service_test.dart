@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uangmu/features/wallet/domain/models/wallet_model.dart';
 import 'package:uangmu/features/category/domain/models/category_model.dart';
+import 'package:uangmu/features/transaction/domain/models/transaction_model.dart';
 import 'package:uangmu/features/voice/domain/models/parsed_voice_result.dart';
+import 'package:uangmu/features/voice/domain/models/voice_parsing_context.dart';
 import 'package:uangmu/features/voice/domain/services/voice_parsing_service.dart';
 
 void main() {
@@ -9,6 +11,7 @@ void main() {
     late VoiceParsingService service;
     late List<WalletModel> wallets;
     late List<CategoryModel> categories;
+    late VoiceParsingContext context;
     final now = DateTime(2026, 11, 11, 10, 0, 0);
 
     setUp(() {
@@ -59,6 +62,12 @@ void main() {
           createdAt: now,
         ),
       ];
+
+      context = VoiceParsingContext(
+        wallets: wallets,
+        categories: categories,
+        referenceDate: now,
+      );
     });
 
     test('should parse single transaction and resolve wallet, category and relative date', () {
@@ -80,9 +89,7 @@ void main() {
 
       final result = service.parseNluResponse(
         jsonResponse,
-        wallets: wallets,
-        categories: categories,
-        referenceDate: now,
+        context: context,
         rawTranscript: 'makan siang pecel lele kemarin 25 ribu pakai gopay',
       );
 
@@ -90,7 +97,8 @@ void main() {
       expect(result.transactions.length, 1);
 
       final tx = result.transactions.first;
-      expect(tx.type, 'expense');
+      expect(tx.type, TransactionType.expense);
+      expect(tx.isExpense, true);
       expect(tx.amount, 25000.0);
       expect(tx.notes, 'Makan siang pecel lele');
       expect(tx.resolvedWalletId, 'w-2'); // Matched GoPay
@@ -117,9 +125,7 @@ void main() {
 
       final result = service.parseNluResponse(
         jsonResponse,
-        wallets: wallets,
-        categories: categories,
-        referenceDate: now,
+        context: context,
         rawTranscript: 'beli pulsa sepuluh ribu',
       );
 
@@ -157,9 +163,7 @@ void main() {
 
       final result = service.parseNluResponse(
         jsonResponse,
-        wallets: wallets,
-        categories: categories,
-        referenceDate: now,
+        context: context,
         rawTranscript: 'beli kopi kenangan 15 ribu sama parkir 5 ribu pakai seabank',
       );
 
@@ -186,9 +190,7 @@ void main() {
 
       final result = service.parseNluResponse(
         jsonResponse,
-        wallets: wallets,
-        categories: categories,
-        referenceDate: now,
+        context: context,
         rawTranscript: 'berapa pengeluaran makananku bulan ini?',
       );
 

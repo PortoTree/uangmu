@@ -8,12 +8,14 @@ import 'package:uangmu/features/category/domain/repositories/category_repository
 import 'package:uangmu/features/category/domain/models/category_model.dart';
 import 'package:uangmu/features/transaction/presentation/bloc/transaction_bloc.dart';
 import 'package:uangmu/features/transaction/presentation/bloc/transaction_event.dart';
+import 'package:uangmu/features/transaction/domain/repositories/transaction_repository.dart';
 import 'package:uangmu/features/settings/domain/repositories/settings_repository.dart';
 import 'package:uangmu/features/settings/presentation/screens/settings_screen.dart';
 import '../bloc/voice_bloc.dart';
 import '../bloc/voice_event.dart';
 import '../bloc/voice_state.dart';
 import '../../domain/models/parsed_voice_result.dart';
+import '../../domain/models/voice_parsing_context.dart';
 
 class VoiceAssistantBottomSheet extends StatefulWidget {
   final SettingsRepository settingsRepository;
@@ -84,10 +86,11 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   void _stopRecording() {
     _stopTimer();
     final wallets = context.read<WalletBloc>().state.wallets;
-    context.read<VoiceBloc>().add(StopRecordingVoiceEvent(
-          wallets: wallets,
-          categories: _cachedCategories,
-        ));
+    final parsingContext = VoiceParsingContext(
+      wallets: wallets,
+      categories: _cachedCategories,
+    );
+    context.read<VoiceBloc>().add(StopRecordingVoiceEvent(context: parsingContext));
   }
 
   void _cancelRecording() {
@@ -100,36 +103,43 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     if (text.isEmpty) return;
 
     final wallets = context.read<WalletBloc>().state.wallets;
+    final parsingContext = VoiceParsingContext(
+      wallets: wallets,
+      categories: _cachedCategories,
+    );
     context.read<VoiceBloc>().add(ProcessTextVoiceEvent(
           text: text,
-          wallets: wallets,
-          categories: _cachedCategories,
+          context: parsingContext,
         ));
     _textTestController.clear();
   }
 
   void _saveAllTransactions(List<ParsedTransactionItem> transactions) {
-    final txBloc = context.read<TransactionBloc>();
     final defaultWalletId = context.read<WalletBloc>().state.defaultWallet?.id;
+    final drafts = <TransactionDraft>[];
 
     for (final tx in transactions) {
       final walletId = tx.resolvedWalletId ?? defaultWalletId;
       if (walletId == null) continue;
 
-      txBloc.add(CreateTransactionEvent(
+      drafts.add(TransactionDraft(
         walletId: walletId,
         categoryId: tx.resolvedCategoryId,
-        type: tx.type,
+        type: tx.type.value,
         amount: tx.amount,
         notes: tx.notes,
         transactionDate: tx.resolvedDate,
       ));
     }
 
+    if (drafts.isNotEmpty) {
+      context.read<TransactionBloc>().add(CreateBatchTransactionsEvent(drafts));
+    }
+
     Navigator.of(context).pop();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('${transactions.length} Transaksi berhasil dicatat otomatis!'),
+        content: Text('${drafts.length} Transaksi berhasil dicatat otomatis!'),
         backgroundColor: const Color(0xFF10B981),
       ),
     );
@@ -563,7 +573,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
             itemCount: result.transactions.length,
             itemBuilder: (context, index) {
               final tx = result.transactions[index];
-              final isExp = tx.type == 'expense';
+              final isExp = tx.isExpense;
               final color = isExp ? Colors.red : const Color(0xFF10B981);
               final sign = isExp ? '-' : '+';
 

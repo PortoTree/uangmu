@@ -1,17 +1,17 @@
 import 'dart:convert';
 import 'package:uangmu/features/wallet/domain/models/wallet_model.dart';
 import 'package:uangmu/features/category/domain/models/category_model.dart';
+import 'package:uangmu/features/transaction/domain/models/transaction_model.dart';
 import '../models/parsed_voice_result.dart';
+import '../models/voice_parsing_context.dart';
 
 class VoiceParsingService {
   ParsedVoiceResult parseNluResponse(
     String rawJsonString, {
-    required List<WalletModel> wallets,
-    required List<CategoryModel> categories,
-    DateTime? referenceDate,
+    required VoiceParsingContext context,
     String rawTranscript = '',
   }) {
-    final now = referenceDate ?? DateTime.now();
+    final now = context.referenceDate ?? DateTime.now();
 
     try {
       final cleanedJson = _extractJsonBlock(rawJsonString);
@@ -46,11 +46,11 @@ class VoiceParsingService {
         if (rawTxList is List) {
           for (final item in rawTxList) {
             if (item is Map<String, dynamic>) {
-              items.add(_parseTransactionItem(item, wallets, categories, now));
+              items.add(_parseTransactionItem(item, context.wallets, context.categories, now));
             }
           }
         } else if (decoded['transaction'] is Map<String, dynamic>) {
-          items.add(_parseTransactionItem(decoded['transaction'] as Map<String, dynamic>, wallets, categories, now));
+          items.add(_parseTransactionItem(decoded['transaction'] as Map<String, dynamic>, context.wallets, context.categories, now));
         }
 
         return ParsedVoiceResult(
@@ -78,7 +78,8 @@ class VoiceParsingService {
     List<CategoryModel> categories,
     DateTime referenceDate,
   ) {
-    final type = (json['type'] as String? ?? 'expense').toLowerCase();
+    final typeStr = (json['type'] as String? ?? 'expense').toLowerCase();
+    final type = TransactionType.fromString(typeStr);
     final amount = (json['amount'] as num?)?.toDouble() ?? 0.0;
     final notes = (json['notes'] as String? ?? '').trim();
     final categoryHint = json['category_hint'] as String?;
@@ -86,7 +87,7 @@ class VoiceParsingService {
     final relativeDateStr = json['relative_date'] as String?;
 
     final resolvedWalletId = _resolveWalletId(walletHint, wallets);
-    final resolvedCategoryId = _resolveCategoryId(categoryHint, type, categories);
+    final resolvedCategoryId = _resolveCategoryId(categoryHint, type.name, categories);
     final resolvedDate = _resolveDate(relativeDateStr, referenceDate);
 
     return ParsedTransactionItem(
