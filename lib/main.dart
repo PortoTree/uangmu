@@ -10,6 +10,13 @@ import 'features/category/data/repositories/category_repository_impl.dart';
 import 'features/transaction/data/repositories/transaction_repository_impl.dart';
 import 'features/transaction/presentation/bloc/transaction_bloc.dart';
 import 'features/transaction/presentation/bloc/transaction_event.dart';
+import 'features/settings/domain/repositories/settings_repository.dart';
+import 'features/settings/data/repositories/settings_repository_impl.dart';
+import 'features/category/domain/repositories/category_repository.dart';
+import 'features/voice/domain/services/voice_parsing_service.dart';
+import 'features/voice/data/services/gemini_voice_service.dart';
+import 'features/voice/data/services/audio_recording_service.dart';
+import 'features/voice/presentation/bloc/voice_bloc.dart';
 import 'features/dashboard/presentation/screens/dashboard_screen.dart';
 
 void main() async {
@@ -20,6 +27,14 @@ void main() async {
   final walletRepository = WalletRepositoryImpl(database: database);
   final categoryRepository = CategoryRepositoryImpl(database: database);
   final transactionRepository = TransactionRepositoryImpl(database: database);
+  final settingsRepository = SettingsRepositoryImpl();
+
+  final voiceParsingService = VoiceParsingService();
+  final geminiVoiceService = GeminiVoiceService(
+    settingsRepository: settingsRepository,
+    parsingService: voiceParsingService,
+  );
+  final audioRecordingService = AudioRecordingServiceImpl();
 
   // Seed default categories if empty
   await categoryRepository.initDefaultCategories();
@@ -28,6 +43,9 @@ void main() async {
     walletRepository: walletRepository,
     categoryRepository: categoryRepository,
     transactionRepository: transactionRepository,
+    settingsRepository: settingsRepository,
+    geminiVoiceService: geminiVoiceService,
+    audioRecordingService: audioRecordingService,
   ));
 }
 
@@ -35,49 +53,67 @@ class UangMuApp extends StatelessWidget {
   final WalletRepositoryImpl walletRepository;
   final CategoryRepositoryImpl categoryRepository;
   final TransactionRepositoryImpl transactionRepository;
+  final SettingsRepository settingsRepository;
+  final GeminiVoiceService geminiVoiceService;
+  final AudioRecordingService audioRecordingService;
 
   const UangMuApp({
     super.key,
     required this.walletRepository,
     required this.categoryRepository,
     required this.transactionRepository,
+    required this.settingsRepository,
+    required this.geminiVoiceService,
+    required this.audioRecordingService,
   });
 
   @override
   Widget build(BuildContext context) {
-    return MultiBlocProvider(
+    return MultiRepositoryProvider(
       providers: [
-        BlocProvider<WalletBloc>(
-          create: (_) => WalletBloc(walletRepository: walletRepository)..add(const LoadWalletsEvent()),
-        ),
-        BlocProvider<TransactionBloc>(
-          create: (_) => TransactionBloc(
-            transactionRepository: transactionRepository,
-            categoryRepository: categoryRepository,
-          )..add(const LoadTransactionsEvent()),
-        ),
+        RepositoryProvider<SettingsRepository>.value(value: settingsRepository),
+        RepositoryProvider<CategoryRepository>.value(value: categoryRepository),
       ],
-      child: MaterialApp(
-        title: 'UangMu',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF10B981), // Emerald Green
-            primary: const Color(0xFF10B981),
-            secondary: const Color(0xFF0F766E),
-            surface: Colors.white,
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider<WalletBloc>(
+            create: (_) => WalletBloc(walletRepository: walletRepository)..add(const LoadWalletsEvent()),
           ),
-          textTheme: GoogleFonts.plusJakartaSansTextTheme(
-            Theme.of(context).textTheme,
+          BlocProvider<TransactionBloc>(
+            create: (_) => TransactionBloc(
+              transactionRepository: transactionRepository,
+              categoryRepository: categoryRepository,
+            )..add(const LoadTransactionsEvent()),
           ),
-          appBarTheme: const AppBarTheme(
-            centerTitle: false,
-            elevation: 0,
-            scrolledUnderElevation: 0,
+          BlocProvider<VoiceBloc>(
+            create: (_) => VoiceBloc(
+              recordingService: audioRecordingService,
+              geminiVoiceService: geminiVoiceService,
+            ),
           ),
+        ],
+        child: MaterialApp(
+          title: 'UangMu',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            useMaterial3: true,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: const Color(0xFF10B981), // Emerald Green
+              primary: const Color(0xFF10B981),
+              secondary: const Color(0xFF0F766E),
+              surface: Colors.white,
+            ),
+            textTheme: GoogleFonts.plusJakartaSansTextTheme(
+              Theme.of(context).textTheme,
+            ),
+            appBarTheme: const AppBarTheme(
+              centerTitle: false,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+            ),
+          ),
+          home: DashboardScreen(settingsRepository: settingsRepository),
         ),
-        home: const DashboardScreen(),
       ),
     );
   }

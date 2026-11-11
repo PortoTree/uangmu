@@ -47,6 +47,7 @@ dependencies:
   permission_handler: 11.3.1
   record: ^6.2.1
   audioplayers: ^6.7.1
+  http: ^1.2.0
   drift: any
   drift_flutter: any
   equatable: ^3.0.0

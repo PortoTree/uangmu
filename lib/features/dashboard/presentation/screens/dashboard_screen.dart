@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uangmu/core/utils/currency_formatter.dart';
 import 'package:uangmu/features/wallet/presentation/bloc/wallet_bloc.dart';
-import 'package:uangmu/features/wallet/presentation/bloc/wallet_event.dart';
 import 'package:uangmu/features/wallet/presentation/bloc/wallet_state.dart';
 import 'package:uangmu/features/wallet/presentation/screens/wallet_management_screen.dart';
 import 'package:uangmu/features/wallet/presentation/widgets/add_wallet_bottom_sheet.dart';
@@ -13,9 +12,14 @@ import 'package:uangmu/features/transaction/presentation/bloc/transaction_state.
 import 'package:uangmu/features/transaction/presentation/widgets/add_transaction_bottom_sheet.dart';
 import 'package:uangmu/features/transaction/presentation/widgets/transaction_list_item.dart';
 import 'package:uangmu/features/transaction/domain/models/transaction_model.dart';
+import 'package:uangmu/features/settings/domain/repositories/settings_repository.dart';
+import 'package:uangmu/features/settings/presentation/screens/settings_screen.dart';
+import 'package:uangmu/features/voice/presentation/widgets/voice_assistant_bottom_sheet.dart';
 
 class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key});
+  final SettingsRepository? settingsRepository;
+
+  const DashboardScreen({super.key, this.settingsRepository});
 
   void _showAddWalletSheet(BuildContext context) {
     showModalBottomSheet(
@@ -39,9 +43,22 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
+  void _showVoiceAssistantSheet(BuildContext context) {
+    final repo = settingsRepository ?? context.read<SettingsRepository>();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (_) => VoiceAssistantBottomSheet(settingsRepository: repo),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final repo = settingsRepository ?? context.read<SettingsRepository>();
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
@@ -50,16 +67,19 @@ class DashboardScreen extends StatelessWidget {
         elevation: 0,
         title: Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primary.withValues(alpha: 0.1),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.mic_none_rounded,
-                color: theme.colorScheme.primary,
-                size: 20,
+            GestureDetector(
+              onTap: () => _showVoiceAssistantSheet(context),
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primary.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.mic_none_rounded,
+                  color: theme.colorScheme.primary,
+                  size: 20,
+                ),
               ),
             ),
             const SizedBox(width: 10),
@@ -74,6 +94,17 @@ class DashboardScreen extends StatelessWidget {
           ],
         ),
         actions: [
+          IconButton(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => SettingsScreen(settingsRepository: repo),
+                ),
+              );
+            },
+            icon: const Icon(Icons.settings_outlined, color: Colors.black87),
+            tooltip: 'Pengaturan Voice AI',
+          ),
           IconButton(
             onPressed: () {
               Navigator.of(context).push(
@@ -103,9 +134,9 @@ class DashboardScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(24),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.04),
-                        blurRadius: 16,
-                        offset: const Offset(0, 4),
+                        color: Colors.black.withValues(alpha: 0.03),
+                        blurRadius: 15,
+                        offset: const Offset(0, 5),
                       ),
                     ],
                   ),
@@ -180,7 +211,7 @@ class DashboardScreen extends StatelessWidget {
                     const Text(
                       'Dompet & Akun Saya',
                       style: TextStyle(
-                        fontSize: 17,
+                        fontSize: 18,
                         fontWeight: FontWeight.bold,
                         color: Colors.black87,
                       ),
@@ -193,135 +224,113 @@ class DashboardScreen extends StatelessWidget {
                           ),
                         );
                       },
-                      child: const Text('Lihat Semua'),
+                      child: Text(
+                        'Lihat Semua',
+                        style: TextStyle(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
 
-                // Wallets Horizontal Scroll or Empty Placeholder
-                if (walletState.wallets.isEmpty)
-                  InkWell(
-                    onTap: () => _showAddWalletSheet(context),
-                    borderRadius: BorderRadius.circular(20),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: theme.colorScheme.primary.withValues(alpha: 0.3),
-                          style: BorderStyle.solid,
-                        ),
-                      ),
-                      child: Column(
-                        children: [
-                          Icon(
-                            Icons.add_circle_outline_rounded,
-                            size: 36,
-                            color: theme.colorScheme.primary,
-                          ),
-                          const SizedBox(height: 10),
-                          const Text(
-                            'Tambahkan Dompet Pertama Kamu',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.black87,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'Contoh: Tunai, Bank BCA, GoPay',
-                            style: TextStyle(fontSize: 12, color: Colors.black54),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                else
-                  SizedBox(
-                    height: 150,
-                    child: ListView.builder(
-                      scrollDirection: Axis.horizontal,
-                      clipBehavior: Clip.none,
-                      itemCount: walletState.wallets.length + 1,
-                      itemBuilder: (context, index) {
-                        if (index < walletState.wallets.length) {
-                          final wallet = walletState.wallets[index];
-                          return WalletCard(
-                            wallet: wallet,
-                            onSetDefault: wallet.isDefault
-                                ? null
-                                : () => context
-                                    .read<WalletBloc>()
-                                    .add(SetDefaultWalletEvent(wallet.id)),
-                          );
-                        } else {
-                          // Add Wallet Card Button at the end
-                          return InkWell(
-                            onTap: () => _showAddWalletSheet(context),
-                            borderRadius: BorderRadius.circular(20),
-                            child: Container(
-                              width: 130,
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: Colors.grey.shade300),
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.add_circle_outline_rounded,
-                                    color: theme.colorScheme.primary,
-                                    size: 32,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  const Text(
-                                    'Tambah\nDompet',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
+                // Wallets Carousel List
+                SizedBox(
+                  height: 155,
+                  child: walletState.status == WalletStatus.loading && walletState.wallets.isEmpty
+                      ? const Center(child: CircularProgressIndicator())
+                      : ListView.builder(
+                          scrollDirection: Axis.horizontal,
+                          clipBehavior: Clip.none,
+                          itemCount: walletState.wallets.length + 1,
+                          itemBuilder: (context, index) {
+                            if (index < walletState.wallets.length) {
+                              final wallet = walletState.wallets[index];
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 14),
+                                child: WalletCard(wallet: wallet),
+                              );
+                            } else {
+                              return GestureDetector(
+                                onTap: () => _showAddWalletSheet(context),
+                                child: Container(
+                                  width: 140,
+                                  decoration: BoxDecoration(
+                                    color: Colors.grey.shade100,
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: Colors.grey.shade300,
+                                      style: BorderStyle.solid,
                                     ),
                                   ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                  ),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.add_circle_outline_rounded,
+                                        size: 32,
+                                        color: theme.colorScheme.primary,
+                                      ),
+                                      const SizedBox(height: 8),
+                                      const Text(
+                                        'Tambah\nDompet',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13,
+                                          color: Colors.black87,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                ),
 
-                const SizedBox(height: 32),
+                const SizedBox(height: 28),
 
-                // Transactions Header with Add Transaction Button
+                // Transactions Section Header
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text(
                       'Riwayat Transaksi',
                       style: TextStyle(
-                        fontSize: 17,
+                        fontSize: 18,
                         fontWeight: FontWeight.bold,
                         color: Colors.black87,
                       ),
                     ),
                     TextButton.icon(
                       onPressed: () => _showAddTransactionSheet(context),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Catat Manual'),
+                      icon: Icon(Icons.add, size: 16, color: theme.colorScheme.primary),
+                      label: Text(
+                        'Catat Manual',
+                        style: TextStyle(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
 
-                // Transaction List from TransactionBloc
+                // Transactions List
                 BlocBuilder<TransactionBloc, TransactionState>(
                   builder: (context, txState) {
+                    if (txState.status == TransactionStatus.loading && txState.transactions.isEmpty) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Center(child: CircularProgressIndicator()),
+                      );
+                    }
+
                     if (txState.transactions.isEmpty) {
                       return Container(
                         width: double.infinity,
@@ -332,11 +341,15 @@ class DashboardScreen extends StatelessWidget {
                         ),
                         child: Column(
                           children: [
-                            Icon(Icons.receipt_long_rounded, size: 40, color: Colors.grey.shade300),
+                            Icon(Icons.receipt_long_outlined, size: 48, color: Colors.grey.shade300),
                             const SizedBox(height: 12),
                             const Text(
                               'Belum Ada Transaksi',
-                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: Colors.black54,
+                                fontSize: 15,
+                              ),
                             ),
                             const SizedBox(height: 4),
                             Text(
@@ -369,10 +382,14 @@ class DashboardScreen extends StatelessWidget {
           );
         },
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _showAddTransactionSheet(context),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _showVoiceAssistantSheet(context),
         backgroundColor: theme.colorScheme.primary,
-        child: const Icon(Icons.add, color: Colors.white, size: 28),
+        icon: const Icon(Icons.mic_rounded, color: Colors.white, size: 24),
+        label: const Text(
+          'Bicara (AI)',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+        ),
       ),
     );
   }

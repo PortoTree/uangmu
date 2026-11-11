@@ -4,11 +4,11 @@
 
 **Blocked by:** 02: Manual Single & Batch Transaction with Instant Balance Update
 
-**Status:** ready-for-agent
+**Status:** closed
 
-- [ ] Implementasikan modul perekaman audio dengan izin mikrofon (`record`, `permission_handler`).
-- [ ] Layar pengaturan (Settings) untuk memasukkan Gemini API Key pribadi (BYOK) dengan penyimpanan aman (`flutter_secure_storage`).
-- [ ] Pipeline integrasi Two-Step: Audio -> Gemini STT (Speech-to-Text) -> Gemini Flash NLU JSON.
-- [ ] Deteksi intent ucapan: membedakan antara mencatat transaksi (`record_transaction`) atau bertanya (`financial_query`).
-- [ ] Ekstraksi multi-transaksi dalam bentuk array JSON, termasuk pencocokan kata dompet dan tanggal relatif (hari ini, kemarin, lusa).
+- [x] Implementasikan modul perekaman audio dengan izin mikrofon (`record`, `permission_handler`).
+- [x] Layar pengaturan (Settings) untuk memasukkan Gemini API Key pribadi (BYOK) dengan penyimpanan aman (`flutter_secure_storage`).
+- [x] Pipeline integrasi Two-Step: Audio -> Gemini STT (Speech-to-Text) -> Gemini Flash NLU JSON.
+- [x] Deteksi intent ucapan: membedakan antara mencatat transaksi (`record_transaction`) atau bertanya (`financial_query`).
+- [x] Ekstraksi multi-transaksi dalam bentuk array JSON, termasuk pencocokan kata dompet dan tanggal relatif (hari ini, kemarin, lusa).
 
