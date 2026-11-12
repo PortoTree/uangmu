@@ -8,6 +8,7 @@ import 'package:uangmu/features/category/domain/repositories/category_repository
 import 'package:uangmu/features/category/domain/models/category_model.dart';
 import 'package:uangmu/features/transaction/presentation/bloc/transaction_bloc.dart';
 import 'package:uangmu/features/transaction/presentation/bloc/transaction_event.dart';
+import 'package:uangmu/features/transaction/domain/models/transaction_model.dart';
 import 'package:uangmu/features/transaction/domain/repositories/transaction_repository.dart';
 import 'package:uangmu/features/settings/domain/repositories/settings_repository.dart';
 import 'package:uangmu/features/settings/presentation/screens/settings_screen.dart';
@@ -34,6 +35,9 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   int _recordSeconds = 0;
   List<CategoryModel> _cachedCategories = [];
   final _textTestController = TextEditingController();
+  final _transcriptController = TextEditingController();
+  List<ParsedTransactionItem> _editableTransactions = [];
+  ParsedVoiceResult? _lastLoadedResult;
   bool _showTextInput = false;
 
   @override
@@ -46,6 +50,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   void dispose() {
     _recordTimer?.cancel();
     _textTestController.dispose();
+    _transcriptController.dispose();
     super.dispose();
   }
 
@@ -142,6 +147,219 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
         content: Text('${drafts.length} Transaksi berhasil dicatat otomatis!'),
         backgroundColor: const Color(0xFF10B981),
       ),
+    );
+  }
+
+  void _reprocessTranscript() {
+    final text = _transcriptController.text.trim();
+    if (text.isEmpty) return;
+
+    final wallets = context.read<WalletBloc>().state.wallets;
+    final parsingContext = VoiceParsingContext(
+      wallets: wallets,
+      categories: _cachedCategories,
+    );
+    context.read<VoiceBloc>().add(ProcessTextVoiceEvent(
+          text: text,
+          context: parsingContext,
+        ));
+  }
+
+  void _showEditTransactionModal(int index) {
+    final item = _editableTransactions[index];
+    final amountController = TextEditingController(text: item.amount.toInt().toString());
+    final notesController = TextEditingController(text: item.notes);
+    TransactionType selectedType = item.type;
+    String? selectedWalletId = item.resolvedWalletId ?? context.read<WalletBloc>().state.defaultWallet?.id;
+    String? selectedCategoryId = item.resolvedCategoryId;
+
+    final wallets = context.read<WalletBloc>().state.wallets;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (modalCtx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final availableCategories = _cachedCategories.where(
+              (c) => c.type == selectedType.value,
+            ).toList();
+
+            if (selectedCategoryId == null || !availableCategories.any((c) => c.id == selectedCategoryId)) {
+              selectedCategoryId = availableCategories.isNotEmpty ? availableCategories.first.id : null;
+            }
+
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 20,
+                right: 20,
+                top: 20,
+                bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Edit Transaksi',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(modalCtx).pop(),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Tipe Transaksi
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Center(child: Text('Pengeluaran')),
+                          selected: selectedType == TransactionType.expense,
+                          selectedColor: Colors.red.shade100,
+                          labelStyle: TextStyle(
+                            color: selectedType == TransactionType.expense ? Colors.red.shade900 : Colors.black87,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          onSelected: (val) {
+                            if (val) {
+                              setModalState(() {
+                                selectedType = TransactionType.expense;
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Center(child: Text('Pemasukan')),
+                          selected: selectedType == TransactionType.income,
+                          selectedColor: const Color(0xFF10B981).withValues(alpha: 0.2),
+                          labelStyle: TextStyle(
+                            color: selectedType == TransactionType.income ? const Color(0xFF047857) : Colors.black87,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          onSelected: (val) {
+                            if (val) {
+                              setModalState(() {
+                                selectedType = TransactionType.income;
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Nominal
+                  TextField(
+                    controller: amountController,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'Nominal (Rp)',
+                      prefixText: 'Rp ',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Catatan / Deskripsi
+                  TextField(
+                    controller: notesController,
+                    decoration: InputDecoration(
+                      labelText: 'Deskripsi / Catatan',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Dropdown Dompet
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedWalletId,
+                    decoration: InputDecoration(
+                      labelText: 'Dompet / Akun',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    items: wallets.map((w) {
+                      return DropdownMenuItem(
+                        value: w.id,
+                        child: Text(w.name),
+                      );
+                    }).toList(),
+                    onChanged: (val) {
+                      setModalState(() => selectedWalletId = val);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Dropdown Kategori
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedCategoryId,
+                    decoration: InputDecoration(
+                      labelText: 'Kategori',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    items: availableCategories.map((c) {
+                      return DropdownMenuItem(
+                        value: c.id,
+                        child: Text(c.name),
+                      );
+                    }).toList(),
+                    onChanged: (val) {
+                      setModalState(() => selectedCategoryId = val);
+                    },
+                  ),
+                  const SizedBox(height: 18),
+
+                  // Tombol Simpan Perubahan
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        final parsedAmount = double.tryParse(amountController.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? item.amount;
+                        final walletName = wallets.firstWhere((w) => w.id == selectedWalletId, orElse: () => wallets.first).name;
+                        final categoryName = availableCategories.firstWhere((c) => c.id == selectedCategoryId, orElse: () => availableCategories.first).name;
+
+                        setState(() {
+                          _editableTransactions[index] = item.copyWith(
+                            type: selectedType,
+                            amount: parsedAmount,
+                            notes: notesController.text.trim().isNotEmpty ? notesController.text.trim() : item.notes,
+                            resolvedWalletId: selectedWalletId,
+                            walletHint: walletName,
+                            resolvedCategoryId: selectedCategoryId,
+                            categoryHint: categoryName,
+                          );
+                        });
+                        Navigator.of(modalCtx).pop();
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF10B981),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: const Text('Simpan Perubahan'),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -484,10 +702,18 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   }
 
   Widget _buildSuccessView(ParsedVoiceResult result, ThemeData theme) {
+    if (_lastLoadedResult != result) {
+      _lastLoadedResult = result;
+      _transcriptController.text = result.rawTranscript;
+      _editableTransactions = List.from(result.transactions);
+    }
+
     if (result.intent == VoiceIntent.financialQuery) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _buildTranscriptBox(),
+          const SizedBox(height: 16),
           Row(
             children: [
               Container(
@@ -530,123 +756,226 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
       );
     }
 
-    if (result.transactions.isEmpty) {
-      return Column(
-        children: [
-          const Icon(Icons.search_off_rounded, size: 40, color: Colors.orange),
-          const SizedBox(height: 10),
-          const Text(
-            'Tidak ada transaksi yang terdeteksi dari ucapan kamu.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.black87, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 16),
-          ElevatedButton(
-            onPressed: () => context.read<VoiceBloc>().add(const ResetVoiceEvent()),
-            child: const Text('Bicara Ulang'),
-          ),
-        ],
-      );
-    }
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // 1. Box Speech to Text (Transkrip Ucapan)
+        _buildTranscriptBox(),
+        const SizedBox(height: 16),
+
+        // 2. Header & Transaksi Terdeteksi
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              '${result.transactions.length} Transaksi Terdeteksi',
+              '${_editableTransactions.length} Transaksi Terdeteksi',
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
             ),
-            TextButton(
+            TextButton.icon(
               onPressed: () => context.read<VoiceBloc>().add(const ResetVoiceEvent()),
-              child: const Text('Bicara Lagi', style: TextStyle(fontSize: 12)),
+              icon: const Icon(Icons.mic_rounded, size: 16),
+              label: const Text('Bicara Lagi', style: TextStyle(fontSize: 12)),
             ),
           ],
         ),
-        const SizedBox(height: 10),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 260),
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: result.transactions.length,
-            itemBuilder: (context, index) {
-              final tx = result.transactions[index];
-              final isExp = tx.isExpense;
-              final color = isExp ? Colors.red : const Color(0xFF10B981);
-              final sign = isExp ? '-' : '+';
+        const SizedBox(height: 8),
 
-              return Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF9FAFB),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.grey.shade200),
+        if (_editableTransactions.isEmpty) ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+            decoration: BoxDecoration(
+              color: Colors.orange.shade50,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.orange.shade200),
+            ),
+            child: Column(
+              children: [
+                const Icon(Icons.search_off_rounded, size: 36, color: Colors.orange),
+                const SizedBox(height: 8),
+                const Text(
+                  'Tidak ada transaksi yang terdeteksi dari ucapan kamu.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.black87, fontWeight: FontWeight.w600, fontSize: 13),
                 ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(
-                        isExp ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded,
-                        color: color,
-                        size: 18,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            tx.notes.isNotEmpty ? tx.notes : (isExp ? 'Pengeluaran' : 'Pemasukan'),
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${tx.categoryHint ?? "Lainnya"} • ${tx.walletHint ?? "Dompet Utama"}',
-                            style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '$sign${CurrencyFormatter.format(tx.amount)}',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: color),
-                    ),
-                  ],
+                const SizedBox(height: 4),
+                const Text(
+                  'Kamu bisa mengedit teks transkrip di atas lalu ketuk "Perbarui Transaksi", atau rekam suara ulang.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.black54, fontSize: 12),
                 ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 16),
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton.icon(
-            onPressed: () => _saveAllTransactions(result.transactions),
-            icon: const Icon(Icons.check_circle_rounded, size: 20),
-            label: Text('Simpan Semua (${result.transactions.length}) Transaksi'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF10B981),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ],
             ),
           ),
-        ),
+        ] else ...[
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 250),
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: _editableTransactions.length,
+              itemBuilder: (context, index) {
+                final tx = _editableTransactions[index];
+                final isExp = tx.isExpense;
+                final color = isExp ? Colors.red : const Color(0xFF10B981);
+                final sign = isExp ? '-' : '+';
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF9FAFB),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.grey.shade200),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          isExp ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded,
+                          color: color,
+                          size: 18,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => _showEditTransactionModal(index),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      tx.notes.isNotEmpty ? tx.notes : (isExp ? 'Pengeluaran' : 'Pemasukan'),
+                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  const Icon(Icons.edit_outlined, size: 14, color: Colors.grey),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${tx.categoryHint ?? "Lainnya"} • ${tx.walletHint ?? "Dompet Utama"} (Ketuk untuk ubah)',
+                                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '$sign${CurrencyFormatter.format(tx.amount)}',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: color),
+                      ),
+                      IconButton(
+                        onPressed: () {
+                          setState(() {
+                            _editableTransactions.removeAt(index);
+                          });
+                        },
+                        icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 18),
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'Hapus item ini',
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+
+        const SizedBox(height: 16),
+
+        // 3. Tombol Konfirmasi & Simpan
+        if (_editableTransactions.isNotEmpty)
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () => _saveAllTransactions(_editableTransactions),
+              icon: const Icon(Icons.check_circle_rounded, size: 20),
+              label: Text('Konfirmasi & Simpan (${_editableTransactions.length}) Transaksi'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF10B981),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+            ),
+          ),
       ],
+    );
+  }
+
+  Widget _buildTranscriptBox() {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF3F4F6),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.record_voice_over_rounded, size: 16, color: Color(0xFF10B981)),
+              SizedBox(width: 6),
+              Text(
+                'Transkrip Suara (Ketuk untuk edit teks):',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.black87),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _transcriptController,
+            maxLines: null,
+            style: const TextStyle(fontSize: 13, color: Colors.black87, fontWeight: FontWeight.w500),
+            decoration: InputDecoration(
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              filled: true,
+              fillColor: Colors.white,
+              hintText: 'Teks ucapan...',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide(color: Colors.grey.shade300),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _reprocessTranscript,
+              icon: const Icon(Icons.auto_awesome_rounded, size: 14),
+              label: const Text('Perbarui Transaksi dari Teks', style: TextStyle(fontSize: 11)),
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFF10B981),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -31,9 +31,10 @@ class GeminiVoiceService {
   String? _cachedActiveModelUrl;
 
   static const _candidateModels = [
-    'gemini-2.5-flash',
+    'gemini-3.8-flash',
     'gemini-2.0-flash',
     'gemini-1.5-flash',
+    'gemini-2.5-flash',
   ];
 
   GeminiVoiceService({
@@ -203,8 +204,8 @@ JANGAN sertakan teks di luar JSON. Kembalikan JSON valid saja.
         return response;
       }
 
-      // If 404, invalidate cache and try next candidate models once
-      if (response.statusCode == 404) {
+      // If error (404, 400, etc.), invalidate cache and try next candidate models
+      if (response.statusCode >= 400) {
         _cachedActiveModelUrl = null;
         for (final model in _candidateModels) {
           if (endpoint.contains(model)) continue; // skip already tried
@@ -217,7 +218,7 @@ JANGAN sertakan teks di luar JSON. Kembalikan JSON valid saja.
                   headers: {'Content-Type': 'application/json'},
                   body: jsonEncode(requestBody),
                 )
-                .timeout(const Duration(seconds: 12));
+                .timeout(const Duration(seconds: 15));
             if (res.statusCode == 200) {
               _cachedActiveModelUrl =
                   'https://generativelanguage.googleapis.com/v1beta/models/$model';

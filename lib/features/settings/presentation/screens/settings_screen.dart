@@ -105,7 +105,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         setState(() {
           _isTesting = false;
           _testSuccess = true;
-          _testResult = 'Terhubung! Model aktif: $model';
+          _testResult = 'Terhubung!\n'
+          'Model aktif: $model';
         });
       }
     } catch (e) {
@@ -194,7 +195,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Gemini API Key (BYOK)',
+                                    'Gemini API Key',
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 16,
