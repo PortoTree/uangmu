@@ -38,7 +38,6 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   final _transcriptController = TextEditingController();
   List<ParsedTransactionItem> _editableTransactions = [];
   ParsedVoiceResult? _lastLoadedResult;
-  bool _showTextInput = false;
 
   @override
   void initState() {
@@ -521,44 +520,64 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
         ),
         const SizedBox(height: 12),
 
-        // Text input toggle for testing
-        TextButton.icon(
-          onPressed: () => setState(() => _showTextInput = !_showTextInput),
-          icon: Icon(_showTextInput ? Icons.keyboard_hide_outlined : Icons.keyboard_outlined, size: 16),
-          label: Text(_showTextInput ? 'Sembunyikan Input Teks' : 'Ketik Manual / Coba Teks Prompt'),
-          style: TextButton.styleFrom(foregroundColor: Colors.grey.shade600),
-        ),
-        if (_showTextInput) ...[
-          const SizedBox(height: 8),
-          Row(
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF9FAFB),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.grey.shade300),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _textTestController,
-                  decoration: InputDecoration(
-                    hintText: 'Ketik suara misal: beli sate 30rb gopay',
-                    hintStyle: const TextStyle(fontSize: 12),
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                    filled: true,
-                    fillColor: const Color(0xFFF3F4F6),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
+              const Row(
+                children: [
+                  Icon(Icons.keyboard_outlined, size: 16, color: Color(0xFF10B981)),
+                  SizedBox(width: 6),
+                  Text(
+                    'Input Teks (Pengganti Suara):',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black87),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _textTestController,
+                      decoration: InputDecoration(
+                        hintText: 'Misal: Makan siang 25rb seabank dan bensin 30rb',
+                        hintStyle: const TextStyle(fontSize: 12, color: Colors.black38),
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Colors.grey.shade300),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                        ),
+                      ),
+                      onSubmitted: (_) => _processTextInput(),
                     ),
                   ),
-                  onSubmitted: (_) => _processTextInput(),
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filled(
-                onPressed: _processTextInput,
-                icon: const Icon(Icons.send_rounded, size: 18),
-                style: IconButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed: _processTextInput,
+                    icon: const Icon(Icons.send_rounded, size: 18),
+                    style: IconButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
+                    tooltip: 'Kirim Teks ke AI',
+                  ),
+                ],
               ),
             ],
           ),
-        ],
+        ),
       ],
     );
   }

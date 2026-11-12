@@ -29,12 +29,20 @@ class GeminiVoiceService {
   final http.Client _httpClient;
 
   String? _cachedActiveModelUrl;
+  List<String> _discoveredModels = [];
 
   static const _candidateModels = [
+    'gemini-2.5-flash-lite',
+    'gemini-flash-latest',
+    'gemini-3.7-flash',
+    'gemini-3.6-flash',
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-flash-lite-latest',
     'gemini-3.8-flash',
     'gemini-2.0-flash',
     'gemini-1.5-flash',
-    'gemini-2.5-flash',
   ];
 
   GeminiVoiceService({
@@ -45,6 +53,7 @@ class GeminiVoiceService {
 
   void clearModelCache() {
     _cachedActiveModelUrl = null;
+    _discoveredModels.clear();
   }
 
   Future<String> _findSupportedFlashEndpoint(String apiKey) async {
@@ -76,6 +85,9 @@ class GeminiVoiceService {
             }
 
             if (supported.isNotEmpty) {
+              _discoveredModels = supported;
+              // ignore: avoid_print
+              print('[GeminiVoice] Supported generateContent models: $supported');
               String? chosen;
               for (final candidate in _candidateModels) {
                 final match = supported.firstWhere(
@@ -190,6 +202,8 @@ JANGAN sertakan teks di luar JSON. Kembalikan JSON valid saja.
   ) async {
     final endpoint = await _resolveModelEndpoint(apiKey);
     final url = Uri.parse('$endpoint:generateContent?key=$apiKey');
+    // ignore: avoid_print
+    print('[GeminiVoice] Posting generateContent to: $endpoint');
 
     try {
       final response = await _httpClient
@@ -198,19 +212,39 @@ JANGAN sertakan teks di luar JSON. Kembalikan JSON valid saja.
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode(requestBody),
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 30));
 
       if (response.statusCode == 200) {
         return response;
       }
 
-      // If error (404, 400, etc.), invalidate cache and try next candidate models
+      // ignore: avoid_print
+      print('[GeminiVoice] Primary endpoint returned status ${response.statusCode}: ${response.body}');
+
+      // If error (503, 404, 429, etc.), invalidate cache and try next candidate models
       if (response.statusCode >= 400) {
         _cachedActiveModelUrl = null;
-        for (final model in _candidateModels) {
-          if (endpoint.contains(model)) continue; // skip already tried
+
+        final candidatesToTry = <String>[];
+        // 1. Add all preferred candidate models
+        for (final m in _candidateModels) {
+          if (!endpoint.contains(m) && !candidatesToTry.contains(m)) {
+            candidatesToTry.add(m);
+          }
+        }
+        // 2. Add any other discovered models that support generateContent
+        for (final m in _discoveredModels) {
+          final clean = m.replaceFirst('models/', '');
+          if (!endpoint.contains(clean) && !candidatesToTry.contains(clean)) {
+            candidatesToTry.add(clean);
+          }
+        }
+
+        for (final model in candidatesToTry) {
           final fallbackUrl = Uri.parse(
               'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey');
+          // ignore: avoid_print
+          print('[GeminiVoice] Trying fallback candidate: $model');
           try {
             final res = await _httpClient
                 .post(
@@ -218,13 +252,18 @@ JANGAN sertakan teks di luar JSON. Kembalikan JSON valid saja.
                   headers: {'Content-Type': 'application/json'},
                   body: jsonEncode(requestBody),
                 )
-                .timeout(const Duration(seconds: 15));
+                .timeout(const Duration(seconds: 25));
+            // ignore: avoid_print
+            print('[GeminiVoice] Fallback candidate $model returned: ${res.statusCode}');
             if (res.statusCode == 200) {
               _cachedActiveModelUrl =
                   'https://generativelanguage.googleapis.com/v1beta/models/$model';
               return res;
             }
-          } catch (_) {}
+          } catch (e) {
+            // ignore: avoid_print
+            print('[GeminiVoice] Fallback candidate $model error: $e');
+          }
         }
       }
 
