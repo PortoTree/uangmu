@@ -56,7 +56,7 @@ void main() {
     expect(find.text('+UangMu'), findsOneWidget);
     expect(find.text('Total Saldo Keseluruhan'), findsOneWidget);
     expect(find.text('Rp 0'), findsOneWidget);
-    expect(find.text('Tambah\nDompet'), findsOneWidget);
+    expect(find.text('Belum Ada Dompet'), findsOneWidget);
 
     await db.close();
   });

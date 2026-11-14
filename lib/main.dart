@@ -17,7 +17,8 @@ import 'features/voice/domain/services/voice_parsing_service.dart';
 import 'features/voice/data/services/gemini_voice_service.dart';
 import 'features/voice/data/services/audio_recording_service.dart';
 import 'features/voice/presentation/bloc/voice_bloc.dart';
-import 'features/dashboard/presentation/screens/dashboard_screen.dart';
+import 'core/theme/app_colors.dart';
+import 'features/navigation/presentation/main_nav_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -99,9 +100,9 @@ class UangMuApp extends StatelessWidget {
           theme: ThemeData(
             useMaterial3: true,
             colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF10B981), // Emerald Green
-              primary: const Color(0xFF10B981),
-              secondary: const Color(0xFF0F766E),
+              seedColor: AppColors.primary,
+              primary: AppColors.primary,
+              secondary: AppColors.primaryDark,
               surface: Colors.white,
             ),
             textTheme: GoogleFonts.plusJakartaSansTextTheme(
@@ -113,7 +114,7 @@ class UangMuApp extends StatelessWidget {
               scrolledUnderElevation: 0,
             ),
           ),
-          home: DashboardScreen(settingsRepository: settingsRepository),
+          home: MainNavigationScreen(settingsRepository: settingsRepository),
         ),
       ),
     );

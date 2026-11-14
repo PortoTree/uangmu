@@ -20,10 +20,12 @@ import '../../domain/models/voice_parsing_context.dart';
 
 class VoiceAssistantBottomSheet extends StatefulWidget {
   final SettingsRepository settingsRepository;
+  final String initialMode; // 'voice' or 'text'
 
   const VoiceAssistantBottomSheet({
     super.key,
     required this.settingsRepository,
+    this.initialMode = 'voice',
   });
 
   @override
@@ -36,6 +38,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   List<CategoryModel> _cachedCategories = [];
   final _textTestController = TextEditingController();
   final _transcriptController = TextEditingController();
+  final _textFocusNode = FocusNode();
   List<ParsedTransactionItem> _editableTransactions = [];
   ParsedVoiceResult? _lastLoadedResult;
 
@@ -43,6 +46,11 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   void initState() {
     super.initState();
     _loadAllCategories();
+    if (widget.initialMode == 'text') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _textFocusNode.requestFocus();
+      });
+    }
   }
 
   @override
@@ -50,6 +58,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     _recordTimer?.cancel();
     _textTestController.dispose();
     _transcriptController.dispose();
+    _textFocusNode.dispose();
     super.dispose();
   }
 
@@ -548,6 +557,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                   Expanded(
                     child: TextField(
                       controller: _textTestController,
+                      focusNode: _textFocusNode,
                       decoration: InputDecoration(
                         hintText: 'Misal: Makan siang 25rb seabank dan bensin 30rb',
                         hintStyle: const TextStyle(fontSize: 12, color: Colors.black38),
