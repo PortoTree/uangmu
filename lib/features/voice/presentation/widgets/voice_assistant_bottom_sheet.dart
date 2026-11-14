@@ -401,20 +401,21 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                 children: [
                   Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF10B981).withValues(alpha: 0.1),
-                          shape: BoxShape.circle,
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: Image.asset(
+                          'assets/images/app_icon.png',
+                          width: 28,
+                          height: 28,
+                          fit: BoxFit.cover,
                         ),
-                        child: const Icon(Icons.auto_awesome_rounded, color: Color(0xFF10B981), size: 20),
                       ),
                       const SizedBox(width: 10),
                       const Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'UangMu Voice AI',
+                            '+UangMu Voice AI',
                             style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.black87),
                           ),
                           Text(

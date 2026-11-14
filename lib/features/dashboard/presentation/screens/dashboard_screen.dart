@@ -69,22 +69,19 @@ class DashboardScreen extends StatelessWidget {
           children: [
             GestureDetector(
               onTap: () => _showVoiceAssistantSheet(context),
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primary.withValues(alpha: 0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.mic_none_rounded,
-                  color: theme.colorScheme.primary,
-                  size: 20,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.asset(
+                  'assets/images/app_icon.png',
+                  width: 32,
+                  height: 32,
+                  fit: BoxFit.cover,
                 ),
               ),
             ),
             const SizedBox(width: 10),
             const Text(
-              'UangMu',
+              '+UangMu',
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 20,

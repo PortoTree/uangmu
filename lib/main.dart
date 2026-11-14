@@ -94,7 +94,7 @@ class UangMuApp extends StatelessWidget {
           ),
         ],
         child: MaterialApp(
-          title: 'UangMu',
+          title: '+UangMu',
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
             useMaterial3: true,

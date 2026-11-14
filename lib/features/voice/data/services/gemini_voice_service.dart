@@ -150,7 +150,7 @@ class GeminiVoiceService {
     final catList = context.categories.map((c) => '${c.name} (${c.type})').join(', ');
 
     return '''
-Kamu adalah Asisten Finansial Cerdas (UangMu). Tugasmu mengekstrak ucapan atau audio pengguna berbahasa Indonesia menjadi JSON terstruktur murni.
+Kamu adalah Asisten Finansial Cerdas (+UangMu). Tugasmu mengekstrak ucapan atau audio pengguna berbahasa Indonesia menjadi JSON terstruktur murni.
 
 Konteks Akun/Dompet Pengguna: [$walletList]
 Konteks Kategori Tersedia: [$catList]

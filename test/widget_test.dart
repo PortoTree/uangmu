@@ -27,7 +27,7 @@ class FakeAudioRecordingService implements AudioRecordingService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('Dashboard renders UangMu brand and total balance card', (WidgetTester tester) async {
+  testWidgets('Dashboard renders +UangMu brand and total balance card', (WidgetTester tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     final db = AppDatabase(NativeDatabase.memory());
     final walletRepository = WalletRepositoryImpl(database: db);
@@ -53,7 +53,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('UangMu'), findsOneWidget);
+    expect(find.text('+UangMu'), findsOneWidget);
     expect(find.text('Total Saldo Keseluruhan'), findsOneWidget);
     expect(find.text('Rp 0'), findsOneWidget);
     expect(find.text('Tambah\nDompet'), findsOneWidget);
