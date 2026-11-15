@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 class SmoothModal {
-  /// Shows a modal bottom sheet with a buttery-smooth slide-up animation.
+  /// Shows a modal bottom sheet with a guaranteed buttery-smooth slide-up animation
+  /// that slides all the way from beneath the screen (Offset(0, 1.0)) to the bottom.
   static Future<T?> showSmoothBottomSheet<T>({
     required BuildContext context,
     required WidgetBuilder builder,
@@ -11,24 +12,65 @@ class SmoothModal {
     bool isDismissible = true,
     bool enableDrag = true,
   }) {
-    return showModalBottomSheet<T>(
+    return showGeneralDialog<T>(
       context: context,
-      builder: builder,
-      isScrollControlled: isScrollControlled,
-      backgroundColor: backgroundColor,
-      shape: shape,
-      isDismissible: isDismissible,
-      enableDrag: enableDrag,
-      sheetAnimationStyle: const AnimationStyle(
-        duration: Duration(milliseconds: 360),
-        reverseDuration: Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      ),
+      barrierDismissible: isDismissible,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: Colors.black.withValues(alpha: 0.5),
+      transitionDuration: const Duration(milliseconds: 380),
+      pageBuilder: (dialogCtx, anim1, anim2) {
+        return Stack(
+          children: [
+            if (isDismissible)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.of(dialogCtx).pop(),
+                ),
+              ),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: Material(
+                color: Colors.transparent,
+                child: SafeArea(
+                  top: false,
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: AnimatedPadding(
+                      padding: MediaQuery.of(dialogCtx).viewInsets,
+                      duration: const Duration(milliseconds: 100),
+                      child: enableDrag
+                          ? _DraggableDismissibleSheet(
+                              onDismissed: () => Navigator.of(dialogCtx).pop(),
+                              child: builder(dialogCtx),
+                            )
+                          : builder(dialogCtx),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+      transitionBuilder: (dialogCtx, anim1, anim2, child) {
+        final curvedAnimation = CurvedAnimation(
+          parent: anim1,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0.0, 1.0),
+            end: Offset.zero,
+          ).animate(curvedAnimation),
+          child: child,
+        );
+      },
     );
   }
 
-  /// Shows a popup modal dialog that smoothly slides up from the bottom.
+  /// Shows a popup modal dialog that smoothly slides up all the way from beneath the screen into the center.
   static Future<T?> showSmoothDialog<T>({
     required BuildContext context,
     required WidgetBuilder builder,
@@ -38,10 +80,34 @@ class SmoothModal {
       context: context,
       barrierDismissible: barrierDismissible,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: Colors.black.withValues(alpha: 0.45),
-      transitionDuration: const Duration(milliseconds: 320),
-      pageBuilder: (ctx, anim1, anim2) => builder(ctx),
-      transitionBuilder: (ctx, anim1, anim2, child) {
+      barrierColor: Colors.black.withValues(alpha: 0.5),
+      transitionDuration: const Duration(milliseconds: 380),
+      pageBuilder: (dialogCtx, anim1, anim2) {
+        return Stack(
+          children: [
+            if (barrierDismissible)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.of(dialogCtx).pop(),
+                ),
+              ),
+            Center(
+              child: Material(
+                color: Colors.transparent,
+                child: SafeArea(
+                  child: AnimatedPadding(
+                    padding: MediaQuery.of(dialogCtx).viewInsets,
+                    duration: const Duration(milliseconds: 100),
+                    child: builder(dialogCtx),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+      transitionBuilder: (dialogCtx, anim1, anim2, child) {
         final curvedAnimation = CurvedAnimation(
           parent: anim1,
           curve: Curves.easeOutCubic,
@@ -49,15 +115,65 @@ class SmoothModal {
         );
         return SlideTransition(
           position: Tween<Offset>(
-            begin: const Offset(0.0, 0.35),
+            begin: const Offset(0.0, 1.0),
             end: Offset.zero,
           ).animate(curvedAnimation),
           child: FadeTransition(
-            opacity: curvedAnimation,
+            opacity: CurvedAnimation(
+              parent: anim1,
+              curve: const Interval(0.0, 0.7, curve: Curves.easeOut),
+            ),
             child: child,
           ),
         );
       },
+    );
+  }
+}
+
+class _DraggableDismissibleSheet extends StatefulWidget {
+  final Widget child;
+  final VoidCallback onDismissed;
+
+  const _DraggableDismissibleSheet({
+    required this.child,
+    required this.onDismissed,
+  });
+
+  @override
+  State<_DraggableDismissibleSheet> createState() => _DraggableDismissibleSheetState();
+}
+
+class _DraggableDismissibleSheetState extends State<_DraggableDismissibleSheet> {
+  double _dragOffset = 0.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onVerticalDragUpdate: (details) {
+        if (details.primaryDelta != null && details.primaryDelta! > 0) {
+          setState(() {
+            _dragOffset += details.primaryDelta!;
+          });
+        } else if (details.primaryDelta != null && details.primaryDelta! < 0 && _dragOffset > 0) {
+          setState(() {
+            _dragOffset = (_dragOffset + details.primaryDelta!).clamp(0.0, double.infinity);
+          });
+        }
+      },
+      onVerticalDragEnd: (details) {
+        if (_dragOffset > 90 || (details.primaryVelocity != null && details.primaryVelocity! > 300)) {
+          widget.onDismissed();
+        } else {
+          setState(() {
+            _dragOffset = 0.0;
+          });
+        }
+      },
+      child: Transform.translate(
+        offset: Offset(0, _dragOffset),
+        child: widget.child,
+      ),
     );
   }
 }
