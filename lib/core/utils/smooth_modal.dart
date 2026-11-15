@@ -1,8 +1,19 @@
 import 'package:flutter/material.dart';
 
 class SmoothModal {
-  /// Shows a modal bottom sheet with a smooth, visible slide-up animation
-  /// optimized for high clarity and buttery 60fps performance on all devices (including budget phones).
+  /// Unified enter duration for all bottom sheets and modal popups.
+  /// 680ms provides a clear, luxurious, and unmistakably smooth slide-up
+  /// that is easily visible on all devices, including low-spec / 60Hz phones.
+  static const Duration _enterDuration = Duration(milliseconds: 680);
+
+  /// Smooth fluid deceleration curve (Apple & Material 3 style)
+  static const Curve _enterCurve = Cubic(0.16, 1.0, 0.3, 1.0);
+
+  /// Reverse curve when dismissed
+  static const Curve _reverseCurve = Curves.easeInCubic;
+
+  /// Shows a modal bottom sheet with a standardized, extended smooth slide-up animation
+  /// that glides all the way up from beneath the screen into position.
   static Future<T?> showSmoothBottomSheet<T>({
     required BuildContext context,
     required WidgetBuilder builder,
@@ -16,8 +27,8 @@ class SmoothModal {
       context: context,
       barrierDismissible: isDismissible,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: Colors.black.withValues(alpha: 0.52),
-      transitionDuration: const Duration(milliseconds: 520),
+      barrierColor: Colors.black.withValues(alpha: 0.54),
+      transitionDuration: _enterDuration,
       pageBuilder: (dialogCtx, anim1, anim2) {
         return Stack(
           children: [
@@ -56,8 +67,8 @@ class SmoothModal {
       transitionBuilder: (dialogCtx, anim1, anim2, child) {
         final curvedAnimation = CurvedAnimation(
           parent: anim1,
-          curve: const Cubic(0.2, 0.9, 0.3, 1.0), // Smooth, natural fluid deceleration
-          reverseCurve: Curves.easeInCubic,
+          curve: _enterCurve,
+          reverseCurve: _reverseCurve,
         );
 
         return RepaintBoundary(
@@ -69,7 +80,7 @@ class SmoothModal {
             child: FadeTransition(
               opacity: CurvedAnimation(
                 parent: anim1,
-                curve: const Interval(0.0, 0.45, curve: Curves.easeOut),
+                curve: const Interval(0.0, 0.35, curve: Curves.easeOut),
               ),
               child: child,
             ),
@@ -79,7 +90,8 @@ class SmoothModal {
     );
   }
 
-  /// Shows a popup modal dialog that smoothly and distinctly slides up from beneath the screen into the center.
+  /// Shows a popup modal dialog with the exact same standardized smooth slide-up animation
+  /// gliding from beneath the bottom of the screen into the center.
   static Future<T?> showSmoothDialog<T>({
     required BuildContext context,
     required WidgetBuilder builder,
@@ -89,8 +101,8 @@ class SmoothModal {
       context: context,
       barrierDismissible: barrierDismissible,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: Colors.black.withValues(alpha: 0.52),
-      transitionDuration: const Duration(milliseconds: 520),
+      barrierColor: Colors.black.withValues(alpha: 0.54),
+      transitionDuration: _enterDuration,
       pageBuilder: (dialogCtx, anim1, anim2) {
         return Stack(
           children: [
@@ -119,8 +131,8 @@ class SmoothModal {
       transitionBuilder: (dialogCtx, anim1, anim2, child) {
         final curvedAnimation = CurvedAnimation(
           parent: anim1,
-          curve: const Cubic(0.2, 0.9, 0.3, 1.0),
-          reverseCurve: Curves.easeInCubic,
+          curve: _enterCurve,
+          reverseCurve: _reverseCurve,
         );
 
         return RepaintBoundary(
@@ -132,7 +144,7 @@ class SmoothModal {
             child: FadeTransition(
               opacity: CurvedAnimation(
                 parent: anim1,
-                curve: const Interval(0.0, 0.55, curve: Curves.easeOut),
+                curve: const Interval(0.0, 0.40, curve: Curves.easeOut),
               ),
               child: child,
             ),
