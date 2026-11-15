@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/smooth_modal.dart';
 import '../../../transaction/presentation/widgets/add_transaction_bottom_sheet.dart';
 
 class CalculatorScreen extends StatefulWidget {
@@ -216,9 +217,10 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                   onPressed: displayNum > 0
                       ? () {
                           Navigator.of(context).pop();
-                          showModalBottomSheet(
+                          SmoothModal.showSmoothBottomSheet(
                             context: context,
                             isScrollControlled: true,
+                            backgroundColor: Colors.transparent,
                             shape: const RoundedRectangleBorder(
                               borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
                             ),

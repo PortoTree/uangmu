@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:uangmu/core/utils/currency_formatter.dart';
+import 'package:uangmu/core/utils/smooth_modal.dart';
 import 'package:uangmu/features/wallet/presentation/bloc/wallet_bloc.dart';
 import 'package:uangmu/features/category/domain/repositories/category_repository.dart';
 import 'package:uangmu/features/category/domain/models/category_model.dart';
@@ -183,7 +184,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
 
     final wallets = context.read<WalletBloc>().state.wallets;
 
-    showModalBottomSheet(
+    SmoothModal.showSmoothBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,

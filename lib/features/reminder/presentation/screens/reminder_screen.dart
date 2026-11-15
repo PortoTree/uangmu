@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/smooth_modal.dart';
 
 class ReminderItem {
   final String title;
@@ -60,7 +61,7 @@ class _ReminderScreenState extends State<ReminderScreen> {
     final titleController = TextEditingController();
     final amountController = TextEditingController();
 
-    showDialog(
+    SmoothModal.showSmoothDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: Colors.white,

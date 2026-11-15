@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/smooth_modal.dart';
 
 class InvestmentGoal {
   final String title;
@@ -56,7 +57,7 @@ class _InvestmentScreenState extends State<InvestmentScreen> {
     final titleController = TextEditingController();
     final targetController = TextEditingController();
 
-    showDialog(
+    SmoothModal.showSmoothDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: Colors.white,

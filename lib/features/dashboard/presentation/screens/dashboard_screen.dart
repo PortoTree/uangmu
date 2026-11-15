@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/smooth_modal.dart';
 import '../../../wallet/presentation/bloc/wallet_bloc.dart';
 import '../../../wallet/presentation/bloc/wallet_state.dart';
 import '../../../wallet/presentation/widgets/add_wallet_bottom_sheet.dart';
@@ -24,7 +25,7 @@ class DashboardScreen extends StatelessWidget {
   });
 
   void _showAddWalletSheet(BuildContext context) {
-    showModalBottomSheet(
+    SmoothModal.showSmoothBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -37,7 +38,7 @@ class DashboardScreen extends StatelessWidget {
 
   void _showVoiceAssistantSheet(BuildContext context) {
     final repo = settingsRepository ?? context.read<SettingsRepository>();
-    showModalBottomSheet(
+    SmoothModal.showSmoothBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,

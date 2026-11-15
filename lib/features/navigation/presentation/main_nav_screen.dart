@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:uangmu/core/theme/app_colors.dart';
+import 'package:uangmu/core/utils/smooth_modal.dart';
 import 'package:uangmu/features/dashboard/presentation/screens/dashboard_screen.dart';
 import 'package:uangmu/features/analytics/presentation/screens/statistics_screen.dart';
 import 'package:uangmu/features/notification/presentation/screens/notification_screen.dart';
@@ -70,7 +71,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
   void _openAddTransactionManual() {
     _closeSpeedDial();
-    showModalBottomSheet(
+    SmoothModal.showSmoothBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -80,7 +81,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
   void _openVoiceAssistant({String mode = 'voice'}) {
     _closeSpeedDial();
-    showModalBottomSheet(
+    SmoothModal.showSmoothBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,

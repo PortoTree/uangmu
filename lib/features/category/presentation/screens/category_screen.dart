@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/smooth_modal.dart';
 import '../../domain/models/category_model.dart';
 import '../../domain/repositories/category_repository.dart';
 
@@ -50,7 +51,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
 
   void _showAddCategoryDialog() {
     final nameController = TextEditingController();
-    showDialog(
+    SmoothModal.showSmoothDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: Colors.white,

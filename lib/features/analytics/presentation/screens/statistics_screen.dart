@@ -4,6 +4,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/smooth_modal.dart';
 import '../../../transaction/presentation/bloc/transaction_bloc.dart';
 import '../../../transaction/presentation/bloc/transaction_event.dart';
 import '../../../transaction/presentation/bloc/transaction_state.dart';
@@ -127,7 +128,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       fullDateFormatted = DateFormat('dd MMM yyyy, HH:mm').format(tx.transactionDate);
     }
 
-    showModalBottomSheet(
+    SmoothModal.showSmoothBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -284,7 +285,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   }
 
   void _confirmDeleteTransaction(BuildContext context, TransactionModel tx) {
-    showDialog(
+    SmoothModal.showSmoothDialog(
       context: context,
       builder: (dialogCtx) => AlertDialog(
         backgroundColor: Colors.white,

@@ -113,6 +113,10 @@ class UangMuApp extends StatelessWidget {
               elevation: 0,
               scrolledUnderElevation: 0,
             ),
+            bottomSheetTheme: const BottomSheetThemeData(
+              backgroundColor: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+            ),
           ),
           home: MainNavigationScreen(settingsRepository: settingsRepository),
         ),

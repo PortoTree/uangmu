@@ -5,12 +5,13 @@ import '../bloc/wallet_event.dart';
 import '../bloc/wallet_state.dart';
 import '../widgets/add_wallet_bottom_sheet.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/smooth_modal.dart';
 
 class WalletManagementScreen extends StatelessWidget {
   const WalletManagementScreen({super.key});
 
   void _showAddWalletSheet(BuildContext context) {
-    showModalBottomSheet(
+    SmoothModal.showSmoothBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
