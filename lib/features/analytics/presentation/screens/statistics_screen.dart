@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../transaction/presentation/bloc/transaction_bloc.dart';
+import '../../../transaction/presentation/bloc/transaction_event.dart';
 import '../../../transaction/presentation/bloc/transaction_state.dart';
+import '../../../transaction/domain/models/transaction_model.dart';
 import '../../../transaction/presentation/widgets/transaction_list_item.dart';
 
 class MiniSparklinePainter extends CustomPainter {
@@ -61,7 +64,7 @@ class StatisticsScreen extends StatefulWidget {
 
 class _StatisticsScreenState extends State<StatisticsScreen> {
   int _touchedSectionIndex = -1;
-  String _filterTime = 'Bulan Ini'; // 'Hari Ini', 'Minggu Ini', 'Bulan Ini', 'Semua'
+  int _displayLimit = 10;
 
   final List<Color> _chartColors = [
     const Color(0xFF0991FC),
@@ -71,6 +74,252 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     const Color(0xFF10B981),
     const Color(0xFFEC4899),
   ];
+
+  Widget _buildDetailRow({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceVariant,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 18, color: AppColors.primaryDark),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 13,
+            color: AppColors.textSecondary,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const Spacer(),
+        Expanded(
+          flex: 2,
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _showTransactionDetail(BuildContext context, TransactionModel tx) {
+    final isExpense = tx.isExpense;
+    final color = isExpense ? AppColors.danger : AppColors.success;
+    final sign = isExpense ? '-' : '+';
+    String fullDateFormatted;
+    try {
+      fullDateFormatted = DateFormat('EEEE, dd MMMM yyyy • HH:mm', 'id_ID').format(tx.transactionDate);
+    } catch (_) {
+      fullDateFormatted = DateFormat('dd MMM yyyy, HH:mm').format(tx.transactionDate);
+    }
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (modalCtx) {
+        return Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Drag handle
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 18),
+
+              // Header
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Detail Transaksi',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(modalCtx).pop(),
+                    icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              // Nominal Banner
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: color.withValues(alpha: 0.2)),
+                ),
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        isExpense ? 'Pengeluaran' : 'Pemasukan',
+                        style: TextStyle(
+                          color: color,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '$sign${CurrencyFormatter.format(tx.amount)}',
+                      style: TextStyle(
+                        fontSize: 32,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.5,
+                        color: color,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              // Info Table Rows
+              _buildDetailRow(
+                icon: Icons.category_rounded,
+                label: 'Kategori',
+                value: tx.category?.name ?? 'Lain-lain',
+              ),
+              const Divider(height: 20, color: AppColors.border),
+              _buildDetailRow(
+                icon: Icons.account_balance_wallet_rounded,
+                label: 'Sumber Dana',
+                value: tx.wallet?.name ?? 'Dompet Utama',
+              ),
+              const Divider(height: 20, color: AppColors.border),
+              _buildDetailRow(
+                icon: Icons.calendar_today_rounded,
+                label: 'Waktu Transaksi',
+                value: fullDateFormatted,
+              ),
+              const Divider(height: 20, color: AppColors.border),
+              _buildDetailRow(
+                icon: Icons.edit_note_rounded,
+                label: 'Catatan',
+                value: tx.notes?.isNotEmpty == true ? tx.notes! : 'Tidak ada catatan',
+              ),
+
+              const SizedBox(height: 28),
+
+              // Action Buttons
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.of(modalCtx).pop();
+                        _confirmDeleteTransaction(context, tx);
+                      },
+                      icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger, size: 20),
+                      label: const Text('Hapus', style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.bold)),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: AppColors.danger),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.of(modalCtx).pop(),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      child: const Text('Tutup', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _confirmDeleteTransaction(BuildContext context, TransactionModel tx) {
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Hapus Transaksi?', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Text(
+          'Yakin ingin menghapus transaksi "${tx.notes?.isNotEmpty == true ? tx.notes : (tx.category?.name ?? 'ini')}"? Saldo dompet akan disesuaikan kembali.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Batal', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(dialogCtx).pop();
+              context.read<TransactionBloc>().add(DeleteTransactionEvent(tx.id));
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Transaksi berhasil dihapus'),
+                  duration: Duration(seconds: 2),
+                ),
+              );
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.danger,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -409,80 +658,113 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
                 const SizedBox(height: 24),
 
-                // TRANSACTIONS Section (Sliding Panel Style)
-                Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 20),
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(28),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.03),
-                        blurRadius: 14,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                // SEMUA RIWAYAT TRANSAKSI (Nempel Langsung ke Body)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'TRANSACTIONS',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.0,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          DropdownButtonHideUnderline(
-                            child: DropdownButton<String>(
-                              value: _filterTime,
-                              icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
-                              style: const TextStyle(
-                                color: AppColors.primaryDark,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                              ),
-                              items: ['Hari Ini', 'Minggu Ini', 'Bulan Ini', 'Semua']
-                                  .map((t) => DropdownMenuItem(value: t, child: Text(t)))
-                                  .toList(),
-                              onChanged: (val) {
-                                if (val != null) setState(() => _filterTime = val);
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-
-                      if (allTransactions.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 24),
-                          child: Center(
-                            child: Text(
-                              'Belum ada transaksi',
-                              style: TextStyle(color: AppColors.textMuted),
-                            ),
-                          ),
-                        )
-                      else
-                        ListView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: allTransactions.length > 5 ? 5 : allTransactions.length,
-                          itemBuilder: (context, index) {
-                            final tx = allTransactions[index];
-                            return TransactionListItem(transaction: tx);
-                          },
+                      const Text(
+                        'Semua Riwayat',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
+                          color: AppColors.textPrimary,
                         ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryLight,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '${allTransactions.length} Transaksi',
+                          style: const TextStyle(
+                            color: AppColors.primaryDark,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
+                const SizedBox(height: 12),
+
+                if (allTransactions.isEmpty)
+                  Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 20),
+                    padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(Icons.receipt_long_outlined, size: 48, color: Colors.grey.shade300),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Belum Ada Transaksi',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textSecondary,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Transaksi yang kamu catat akan muncul di sini',
+                          style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Column(
+                      children: [
+                        ...allTransactions.take(_displayLimit).map((tx) {
+                          return TransactionListItem(
+                            transaction: tx,
+                            onTap: () => _showTransactionDetail(context, tx),
+                            onDelete: () => _confirmDeleteTransaction(context, tx),
+                          );
+                        }),
+                        if (allTransactions.length > _displayLimit) ...[
+                          const SizedBox(height: 6),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              onPressed: () {
+                                setState(() {
+                                  _displayLimit += 10;
+                                });
+                              },
+                              icon: const Icon(Icons.expand_more_rounded, size: 20),
+                              label: Text(
+                                'Lihat lainnya (${allTransactions.length - _displayLimit} tersisa)',
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.primary,
+                                backgroundColor: Colors.white,
+                                side: BorderSide(color: AppColors.primary.withValues(alpha: 0.5), width: 1.5),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                padding: const EdgeInsets.symmetric(vertical: 14),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
               ],
             ),
           );
