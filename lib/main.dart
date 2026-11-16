@@ -13,6 +13,11 @@ import 'features/transaction/presentation/bloc/transaction_event.dart';
 import 'features/settings/domain/repositories/settings_repository.dart';
 import 'features/settings/data/repositories/settings_repository_impl.dart';
 import 'features/category/domain/repositories/category_repository.dart';
+import 'features/market/data/datasources/market_remote_data_source.dart';
+import 'features/market/data/repositories/market_repository_impl.dart';
+import 'features/market/domain/repositories/market_repository.dart';
+import 'features/market/presentation/bloc/market_bloc.dart';
+import 'features/market/presentation/bloc/market_event.dart';
 import 'features/voice/domain/services/voice_parsing_service.dart';
 import 'features/voice/data/services/gemini_voice_service.dart';
 import 'features/voice/data/services/audio_recording_service.dart';
@@ -36,6 +41,8 @@ void main() async {
     parsingService: voiceParsingService,
   );
   final audioRecordingService = AudioRecordingServiceImpl();
+  final marketRemoteDataSource = MarketRemoteDataSourceImpl();
+  final marketRepository = MarketRepositoryImpl(remoteDataSource: marketRemoteDataSource);
 
   // Seed default categories if empty
   await categoryRepository.initDefaultCategories();
@@ -47,6 +54,7 @@ void main() async {
     settingsRepository: settingsRepository,
     geminiVoiceService: geminiVoiceService,
     audioRecordingService: audioRecordingService,
+    marketRepository: marketRepository,
   ));
 }
 
@@ -57,6 +65,7 @@ class UangMuApp extends StatelessWidget {
   final SettingsRepository settingsRepository;
   final GeminiVoiceService geminiVoiceService;
   final AudioRecordingService audioRecordingService;
+  final MarketRepository? marketRepository;
 
   const UangMuApp({
     super.key,
@@ -66,15 +75,22 @@ class UangMuApp extends StatelessWidget {
     required this.settingsRepository,
     required this.geminiVoiceService,
     required this.audioRecordingService,
+    this.marketRepository,
   });
 
   @override
   Widget build(BuildContext context) {
+    final activeMarketRepo = marketRepository ??
+        MarketRepositoryImpl(
+          remoteDataSource: MarketRemoteDataSourceImpl(),
+        );
+
     return MultiRepositoryProvider(
       providers: [
         RepositoryProvider<SettingsRepository>.value(value: settingsRepository),
         RepositoryProvider<CategoryRepository>.value(value: categoryRepository),
         RepositoryProvider<GeminiVoiceService>.value(value: geminiVoiceService),
+        RepositoryProvider<MarketRepository>.value(value: activeMarketRepo),
       ],
       child: MultiBlocProvider(
         providers: [
@@ -92,6 +108,11 @@ class UangMuApp extends StatelessWidget {
               recordingService: audioRecordingService,
               geminiVoiceService: geminiVoiceService,
             ),
+          ),
+          BlocProvider<MarketBloc>(
+            create: (_) => MarketBloc(
+              repository: activeMarketRepo,
+            )..add(const LoadMarketEvent()),
           ),
         ],
         child: MaterialApp(
