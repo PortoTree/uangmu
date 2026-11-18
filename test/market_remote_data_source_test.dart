@@ -140,5 +140,85 @@ void main() {
       expect(forexAsset.changeAmount, equals(-30.0));
       expect(forexAsset.changePercent, closeTo(-0.189, 0.01));
     });
+
+    test('should fallback to live Spot Gold (GC=F) and USD/IDR dynamic estimation when primary endpoint fails', () async {
+      final client = MockHttpClient((request) {
+        if (request.url.toString().contains('logammulia.vercel.app')) {
+          return http.Response('Not found', 404);
+        } else if (request.url.toString().contains('GC=F')) {
+          final gcJson = jsonEncode({
+            "chart": {
+              "result": [
+                {
+                  "meta": {
+                    "currency": "USD",
+                    "symbol": "GC=F",
+                    "regularMarketPrice": 3769.4,
+                    "chartPreviousClose": 3864.2
+                  },
+                  "indicators": {
+                    "quote": [
+                      {
+                        "close": [3864.2, 3769.4]
+                      }
+                    ]
+                  }
+                }
+              ],
+              "error": null
+            }
+          });
+          return http.Response(gcJson, 200, headers: {'content-type': 'application/json'});
+        } else if (request.url.toString().contains('USDIDR=X')) {
+          final usdJson = jsonEncode({
+            "chart": {
+              "result": [
+                {
+                  "meta": {
+                    "currency": "IDR",
+                    "symbol": "USDIDR=X",
+                    "regularMarketPrice": 18225.0,
+                    "chartPreviousClose": 18240.0
+                  },
+                  "indicators": {
+                    "quote": [
+                      {
+                        "close": [18240.0, 18225.0]
+                      }
+                    ]
+                  }
+                }
+              ],
+              "error": null
+            }
+          });
+          return http.Response(usdJson, 200, headers: {'content-type': 'application/json'});
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final dataSource = MarketRemoteDataSourceImpl(client: client);
+      final goldAsset = await dataSource.fetchAntamGoldPrice();
+
+      expect(goldAsset.id, equals('ANTAM_GOLD'));
+      // Calculation: (3769.4 * 18225 / 31.1034768) * 1.13824 rounded to thousands = 2514000.0
+      expect(goldAsset.currentPrice, equals(2514000.0));
+      // Buyback: (3769.4 * 18225 / 31.1034768) * 1.02868 rounded to thousands = 2272000.0
+      expect(goldAsset.additionalDetails?['buybackPrice'], equals(2272000.0));
+      expect(goldAsset.sparklinePoints.isNotEmpty, isTrue);
+    });
+
+    test('should fallback to updated official baseline (2,514,000) when all network calls fail', () async {
+      final client = MockHttpClient((request) {
+        throw Exception('Network disconnected');
+      });
+
+      final dataSource = MarketRemoteDataSourceImpl(client: client);
+      final goldAsset = await dataSource.fetchAntamGoldPrice();
+
+      expect(goldAsset.id, equals('ANTAM_GOLD'));
+      expect(goldAsset.currentPrice, equals(2514000.0));
+      expect(goldAsset.additionalDetails?['buybackPrice'], equals(2272000.0));
+    });
   });
 }

@@ -70,18 +70,7 @@ class MarketRepositoryImpl implements MarketRepository {
       if (_cache.containsKey('ANTAM_GOLD')) {
         highlights.add(_cache['ANTAM_GOLD']!);
       } else {
-        highlights.add(MarketAsset(
-          id: 'ANTAM_GOLD',
-          name: 'Emas Antam (1 gr)',
-          category: MarketCategory.gold,
-          currentPrice: 1495000.0,
-          previousClose: 1490000.0,
-          changeAmount: 5000.0,
-          changePercent: 0.34,
-          lastUpdated: DateTime(2026, 11, 16),
-          sparklinePoints: const [1485000, 1490000, 1495000],
-          additionalDetails: const {'buybackPrice': 1342000.0},
-        ));
+        highlights.add(MarketAsset.defaultAntamGold());
       }
     }
 
@@ -160,18 +149,7 @@ class MarketRepositoryImpl implements MarketRepository {
           if (_cache.containsKey('ANTAM_GOLD')) {
             results.add(_cache['ANTAM_GOLD']!);
           } else {
-            results.add(MarketAsset(
-              id: 'ANTAM_GOLD',
-              name: 'Emas Antam (1 gr)',
-              category: MarketCategory.gold,
-              currentPrice: 1495000.0,
-              previousClose: 1490000.0,
-              changeAmount: 5000.0,
-              changePercent: 0.34,
-              lastUpdated: DateTime.now(),
-              sparklinePoints: const [1490000, 1495000],
-              additionalDetails: const {'buybackPrice': 1342000.0},
-            ));
+            results.add(MarketAsset.defaultAntamGold());
           }
         }
         // Spot Gold GC=F
