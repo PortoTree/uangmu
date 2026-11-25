@@ -1,6 +1,5 @@
 enum MarketCategory {
   stock,
-  gold,
   forex,
 }
 
@@ -50,19 +49,4 @@ class MarketAsset {
           : currentPrice);
 
   int? get volume => (additionalDetails?['volume'] as num?)?.toInt();
-
-  static MarketAsset defaultAntamGold() => MarketAsset(
-        id: 'ANTAM_GOLD',
-        name: 'Emas Antam (1 gr)',
-        category: MarketCategory.gold,
-        currentPrice: 2514000.0,
-        previousClose: 2515000.0,
-        changeAmount: -1000.0,
-        changePercent: -0.04,
-        lastUpdated: DateTime(2026, 11, 18, 8, 30),
-        sparklinePoints: const [2510000.0, 2515000.0, 2514000.0],
-        additionalDetails: const {
-          'buybackPrice': 2272000.0,
-        },
-      );
 }

@@ -23,15 +23,15 @@ class MockMarketRepository implements MarketRepository {
       sparklinePoints: [7150.0, 7160.0, 7180.0],
     ),
     MarketAsset(
-      id: 'ANTAM_GOLD',
-      name: 'Emas Antam',
-      category: MarketCategory.gold,
-      currentPrice: 1495000.0,
-      previousClose: 1490000.0,
-      changeAmount: 5000.0,
-      changePercent: 0.34,
+      id: 'USDIDR=X',
+      name: 'USD / IDR',
+      category: MarketCategory.forex,
+      currentPrice: 15820.0,
+      previousClose: 15850.0,
+      changeAmount: -30.0,
+      changePercent: -0.19,
       lastUpdated: DateTime(2026, 11, 16),
-      sparklinePoints: [1490000.0, 1492000.0, 1495000.0],
+      sparklinePoints: [15860.0, 15840.0, 15820.0],
     ),
   ];
 
@@ -93,9 +93,9 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    // Verify IHSG and Emas Antam appear
+    // Verify IHSG and USD / IDR appear
     expect(find.text('IHSG'), findsWidgets);
-    expect(find.text('Emas Antam'), findsWidgets);
+    expect(find.text('USD / IDR'), findsWidgets);
 
     // Verify BBCA appears
     expect(find.text('BBCA'), findsOneWidget);

@@ -30,23 +30,6 @@ class FakeMarketRemoteDataSource implements MarketRemoteDataSource {
   }
 
   @override
-  Future<MarketAsset> fetchAntamGoldPrice() async {
-    if (shouldThrow) throw Exception('Gold network error');
-    return MarketAsset(
-      id: 'ANTAM_GOLD',
-      name: 'Emas Antam (1 gr)',
-      category: MarketCategory.gold,
-      currentPrice: 1495000.0,
-      previousClose: 1490000.0,
-      changeAmount: 5000.0,
-      changePercent: 0.34,
-      lastUpdated: DateTime.now(),
-      sparklinePoints: [1490000.0, 1495000.0],
-      additionalDetails: {'buybackPrice': 1342000.0},
-    );
-  }
-
-  @override
   Future<MarketAsset> fetchFrankfurterRate({required String from, String to = 'IDR'}) async {
     if (shouldThrow) throw Exception('Forex network error');
     return MarketAsset(
@@ -72,22 +55,18 @@ void main() {
       repository = MarketRepositoryImpl(remoteDataSource: fakeDataSource);
     });
 
-    test('getMarketHighlights should return exactly 3 top assets: IHSG, Gold, and USD/IDR', () async {
+    test('getMarketHighlights should return exactly 3 top assets: IHSG, BBCA, and USD/IDR', () async {
       final highlights = await repository.getMarketHighlights();
       expect(highlights.length, equals(3));
       expect(highlights.any((a) => a.id == '^JKSE'), isTrue);
-      expect(highlights.any((a) => a.id == 'ANTAM_GOLD'), isTrue);
+      expect(highlights.any((a) => a.id == 'BBCA.JK'), isTrue);
       expect(highlights.any((a) => a.id == 'USDIDR=X'), isTrue);
     });
 
-    test('getAssetsByCategory should filter assets by stock, gold, and forex', () async {
+    test('getAssetsByCategory should filter assets by stock and forex', () async {
       final stocks = await repository.getAssetsByCategory(MarketCategory.stock);
       expect(stocks.isNotEmpty, isTrue);
       expect(stocks.every((a) => a.category == MarketCategory.stock), isTrue);
-
-      final gold = await repository.getAssetsByCategory(MarketCategory.gold);
-      expect(gold.isNotEmpty, isTrue);
-      expect(gold.every((a) => a.category == MarketCategory.gold), isTrue);
 
       final forex = await repository.getAssetsByCategory(MarketCategory.forex);
       expect(forex.isNotEmpty, isTrue);
@@ -102,7 +81,7 @@ void main() {
       fakeDataSource.shouldThrow = true;
       final cachedHighlights = await repository.getMarketHighlights();
       expect(cachedHighlights.isNotEmpty, isTrue);
-      expect(cachedHighlights.any((a) => a.id == 'ANTAM_GOLD'), isTrue);
+      expect(cachedHighlights.any((a) => a.id == 'BBCA.JK'), isTrue);
     });
   });
 }

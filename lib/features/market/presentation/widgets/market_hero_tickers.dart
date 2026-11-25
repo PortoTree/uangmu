@@ -31,8 +31,6 @@ class MarketHeroTickers extends StatelessWidget {
   String _formatValue(MarketAsset asset) {
     if (asset.id == '^JKSE') {
       return asset.currentPrice.toStringAsFixed(2);
-    } else if (asset.category == MarketCategory.gold) {
-      return CurrencyFormatter.format(asset.currentPrice);
     } else {
       return CurrencyFormatter.format(asset.currentPrice);
     }
@@ -57,10 +55,7 @@ class MarketHeroTickers extends StatelessWidget {
 
           Color accentColor;
           IconData icon;
-          if (asset.category == MarketCategory.gold) {
-            accentColor = const Color(0xFFF59E0B);
-            icon = Icons.workspace_premium_rounded;
-          } else if (asset.category == MarketCategory.forex) {
+          if (asset.category == MarketCategory.forex) {
             accentColor = const Color(0xFF10B981);
             icon = Icons.currency_exchange_rounded;
           } else {
@@ -147,7 +142,7 @@ class MarketHeroTickers extends StatelessWidget {
                           ),
                           const Spacer(),
                           Text(
-                            asset.id == '^JKSE' ? 'Poin' : (asset.category == MarketCategory.gold ? '/gr' : ''),
+                            asset.id == '^JKSE' ? 'Poin' : '',
                             style: const TextStyle(
                               fontSize: 10,
                               color: AppColors.textMuted,

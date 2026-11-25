@@ -43,8 +43,6 @@ class _MarketDetailBottomSheetState extends State<MarketDetailBottomSheet> {
   String _formatPrice(MarketAsset asset) {
     if (asset.category == MarketCategory.stock) {
       return CurrencyFormatter.format(asset.currentPrice);
-    } else if (asset.category == MarketCategory.gold) {
-      return '${CurrencyFormatter.format(asset.currentPrice)}/gr';
     } else {
       return '${CurrencyFormatter.format(asset.currentPrice)}/${asset.id.replaceAll('=X', '')}';
     }
@@ -394,11 +392,9 @@ class _MarketDetailBottomSheetState extends State<MarketDetailBottomSheet> {
                     valueColor: const Color(0xFFEF4444),
                   ),
                   _buildMetricCard(
-                    title: asset.category == MarketCategory.gold ? 'Harga Buyback' : 'Volume Perdagangan',
-                    value: asset.category == MarketCategory.gold
-                        ? CurrencyFormatter.format(asset.currentPrice * 0.92)
-                        : (asset.volume != null ? NumberFormat.compact().format(asset.volume) : '-'),
-                    icon: asset.category == MarketCategory.gold ? Icons.monetization_on_rounded : Icons.bar_chart_rounded,
+                    title: 'Volume Perdagangan',
+                    value: asset.volume != null ? NumberFormat.compact().format(asset.volume) : '-',
+                    icon: Icons.bar_chart_rounded,
                   ),
                 ],
               ),
@@ -428,8 +424,6 @@ class _MarketDetailBottomSheetState extends State<MarketDetailBottomSheet> {
     switch (category) {
       case MarketCategory.stock:
         return const Color(0xFF0991FC); // Sky blue
-      case MarketCategory.gold:
-        return const Color(0xFFF59E0B); // Amber / Gold
       case MarketCategory.forex:
         return const Color(0xFF10B981); // Emerald
     }
@@ -439,8 +433,6 @@ class _MarketDetailBottomSheetState extends State<MarketDetailBottomSheet> {
     switch (category) {
       case MarketCategory.stock:
         return Icons.show_chart_rounded;
-      case MarketCategory.gold:
-        return Icons.workspace_premium_rounded;
       case MarketCategory.forex:
         return Icons.currency_exchange_rounded;
     }
@@ -450,8 +442,6 @@ class _MarketDetailBottomSheetState extends State<MarketDetailBottomSheet> {
     switch (category) {
       case MarketCategory.stock:
         return 'SAHAM IDX';
-      case MarketCategory.gold:
-        return 'LOGAM MULIA';
       case MarketCategory.forex:
         return 'KURS VALAS';
     }

@@ -30,21 +30,13 @@ class MarketAssetCard extends StatelessWidget {
   }
 
   String _formatPrice(MarketAsset asset) {
-    if (asset.category == MarketCategory.stock) {
-      return CurrencyFormatter.format(asset.currentPrice);
-    } else if (asset.category == MarketCategory.gold) {
-      return CurrencyFormatter.format(asset.currentPrice);
-    } else {
-      return CurrencyFormatter.format(asset.currentPrice);
-    }
+    return CurrencyFormatter.format(asset.currentPrice);
   }
 
   Color _getCategoryColor(MarketCategory category) {
     switch (category) {
       case MarketCategory.stock:
         return const Color(0xFF0991FC);
-      case MarketCategory.gold:
-        return const Color(0xFFF59E0B);
       case MarketCategory.forex:
         return const Color(0xFF10B981);
     }
@@ -54,8 +46,6 @@ class MarketAssetCard extends StatelessWidget {
     switch (category) {
       case MarketCategory.stock:
         return Icons.show_chart_rounded;
-      case MarketCategory.gold:
-        return Icons.workspace_premium_rounded;
       case MarketCategory.forex:
         return Icons.currency_exchange_rounded;
     }

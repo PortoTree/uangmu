@@ -61,16 +61,30 @@ class MarketRepositoryImpl implements MarketRepository {
       }
     }
 
-    // 2. Emas Antam
+    // 2. BBCA
     try {
-      final gold = await remoteDataSource.fetchAntamGoldPrice();
-      _cache[gold.id] = gold;
-      highlights.add(gold);
+      final bbca = await remoteDataSource.fetchYahooQuote(
+        symbol: 'BBCA.JK',
+        name: 'Bank Central Asia',
+        category: MarketCategory.stock,
+      );
+      _cache[bbca.id] = bbca;
+      highlights.add(bbca);
     } catch (_) {
-      if (_cache.containsKey('ANTAM_GOLD')) {
-        highlights.add(_cache['ANTAM_GOLD']!);
+      if (_cache.containsKey('BBCA.JK')) {
+        highlights.add(_cache['BBCA.JK']!);
       } else {
-        highlights.add(MarketAsset.defaultAntamGold());
+        highlights.add(MarketAsset(
+          id: 'BBCA.JK',
+          name: 'Bank Central Asia',
+          category: MarketCategory.stock,
+          currentPrice: 10250.0,
+          previousClose: 10100.0,
+          changeAmount: 150.0,
+          changePercent: 1.485,
+          lastUpdated: DateTime.now(),
+          sparklinePoints: const [10100, 10175, 10250],
+        ));
       }
     }
 
@@ -139,35 +153,6 @@ class MarketRepositoryImpl implements MarketRepository {
         }
         break;
 
-      case MarketCategory.gold:
-        // Antam
-        try {
-          final antam = await remoteDataSource.fetchAntamGoldPrice();
-          _cache[antam.id] = antam;
-          results.add(antam);
-        } catch (_) {
-          if (_cache.containsKey('ANTAM_GOLD')) {
-            results.add(_cache['ANTAM_GOLD']!);
-          } else {
-            results.add(MarketAsset.defaultAntamGold());
-          }
-        }
-        // Spot Gold GC=F
-        try {
-          final spotGold = await remoteDataSource.fetchYahooQuote(
-            symbol: 'GC=F',
-            name: 'Emas Spot Dunia (USD/oz)',
-            category: MarketCategory.gold,
-          );
-          _cache[spotGold.id] = spotGold;
-          results.add(spotGold);
-        } catch (_) {
-          if (_cache.containsKey('GC=F')) {
-            results.add(_cache['GC=F']!);
-          }
-        }
-        break;
-
       case MarketCategory.forex:
         for (final item in _forexPairs) {
           try {
@@ -204,9 +189,8 @@ class MarketRepositoryImpl implements MarketRepository {
   @override
   Future<List<MarketAsset>> getAllAssets() async {
     final stocks = await getAssetsByCategory(MarketCategory.stock);
-    final gold = await getAssetsByCategory(MarketCategory.gold);
     final forex = await getAssetsByCategory(MarketCategory.forex);
-    return [...stocks, ...gold, ...forex];
+    return [...stocks, ...forex];
   }
 
   @override

@@ -200,7 +200,7 @@ class _MarketMonitorScreenState extends State<MarketMonitorScreen> {
               ),
               const Spacer(),
               const Text(
-                'IDX • Logam Mulia • BI',
+                'IDX • Kurs Valas',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w500,
@@ -234,13 +234,6 @@ class _MarketMonitorScreenState extends State<MarketMonitorScreen> {
                   category: MarketCategory.stock,
                   selectedCategory: state.selectedCategory,
                   icon: Icons.show_chart_rounded,
-                ),
-                const SizedBox(width: 8),
-                _buildCategoryChip(
-                  label: 'Emas Antam',
-                  category: MarketCategory.gold,
-                  selectedCategory: state.selectedCategory,
-                  icon: Icons.workspace_premium_rounded,
                 ),
                 const SizedBox(width: 8),
                 _buildCategoryChip(
