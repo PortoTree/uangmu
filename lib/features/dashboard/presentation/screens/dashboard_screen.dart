@@ -10,10 +10,7 @@ import '../../../wallet/presentation/widgets/add_wallet_bottom_sheet.dart';
 import '../../../wallet/presentation/widgets/wavy_stacked_wallets_widget.dart';
 import '../../../settings/domain/repositories/settings_repository.dart';
 import '../../../voice/presentation/widgets/voice_assistant_bottom_sheet.dart';
-import '../../../category/presentation/screens/category_screen.dart';
-import '../../../calculator/presentation/screens/calculator_screen.dart';
-import '../../../reminder/presentation/screens/reminder_screen.dart';
-import '../../../investment/presentation/screens/investment_screen.dart';
+import '../../../notification/presentation/screens/notification_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final SettingsRepository? settingsRepository;
@@ -80,52 +77,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildQuickActionButton({
-    required BuildContext context,
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-              border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
-            ),
-            child: Icon(
-              icon,
-              color: AppColors.primary,
-              size: 26,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -160,6 +111,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const NotificationScreen()),
+              );
+            },
+            icon: const Icon(
+              Icons.notifications_none_rounded,
+              color: AppColors.textPrimary,
+              size: 26,
+            ),
+            tooltip: 'Notifikasi',
+          ),
+          const SizedBox(width: 8),
+        ],
       ),
       body: BlocBuilder<WalletBloc, WalletState>(
         builder: (context, walletState) {
@@ -268,56 +235,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 20),
-
-                // 4 Circular Quick Action Buttons
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _buildQuickActionButton(
-                      context: context,
-                      icon: Icons.category_rounded,
-                      label: 'Kategori',
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const CategoryScreen()),
-                        );
-                      },
-                    ),
-                    _buildQuickActionButton(
-                      context: context,
-                      icon: Icons.calculate_rounded,
-                      label: 'Kalkulator',
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const CalculatorScreen()),
-                        );
-                      },
-                    ),
-                    _buildQuickActionButton(
-                      context: context,
-                      icon: Icons.alarm_rounded,
-                      label: 'Pengingat',
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const ReminderScreen()),
-                        );
-                      },
-                    ),
-                    _buildQuickActionButton(
-                      context: context,
-                      icon: Icons.trending_up_rounded,
-                      label: 'Investasi',
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const InvestmentScreen()),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
 
                 // WALLETS Section (Interactive Stacked Wavy Cards)
                 WavyStackedWalletsWidget(

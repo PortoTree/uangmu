@@ -15,10 +15,10 @@ void main() {
             items: sampleItems,
             activeIndex: activeIndex,
             onIndexChanged: (idx) => activeIndex = idx,
-            itemBuilder: (context, item, index, isActive) {
+            itemBuilder: (context, item, index, isActive, diff) {
               return Container(
-                alignment: Alignment.topLeft,
-                padding: const EdgeInsets.only(top: 14, left: 16),
+                alignment: diff > 0 ? Alignment.bottomLeft : Alignment.topLeft,
+                padding: const EdgeInsets.all(16),
                 child: Text('$item - ${isActive ? "ACTIVE" : "INACTIVE"}'),
               );
             },
@@ -35,7 +35,7 @@ void main() {
     expect(find.text('Card 4 - INACTIVE'), findsOneWidget);
   });
 
-  testWidgets('Tapping background card activates it and reorganizes stack', (WidgetTester tester) async {
+  testWidgets('Tapping peeking card activates it and reorganizes stack centered', (WidgetTester tester) async {
     int activeIndex = 0;
 
     await tester.pumpWidget(
@@ -45,10 +45,10 @@ void main() {
             items: sampleItems,
             activeIndex: activeIndex,
             onIndexChanged: (idx) => activeIndex = idx,
-            itemBuilder: (context, item, index, isActive) {
+            itemBuilder: (context, item, index, isActive, diff) {
               return Container(
-                alignment: Alignment.topLeft,
-                padding: const EdgeInsets.only(top: 14, left: 16),
+                alignment: diff > 0 ? Alignment.bottomLeft : Alignment.topLeft,
+                padding: const EdgeInsets.all(16),
                 child: Text('$item - ${isActive ? "ACTIVE" : "INACTIVE"}'),
               );
             },
@@ -58,16 +58,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Tap on Card 3
-    await tester.tap(find.text('Card 3 - INACTIVE'));
+    // Tap on Card 2
+    await tester.tap(find.text('Card 2 - INACTIVE'));
     await tester.pumpAndSettle();
 
-    // Card 3 should now be active
-    expect(activeIndex, 2);
-    expect(find.text('Card 3 - ACTIVE'), findsOneWidget);
+    // Card 2 should now be active
+    expect(activeIndex, 1);
+    expect(find.text('Card 2 - ACTIVE'), findsOneWidget);
+    expect(find.text('Card 1 - INACTIVE'), findsOneWidget); // Now peeking above
   });
 
-  testWidgets('Swiping active card past threshold advances to next card', (WidgetTester tester) async {
+  testWidgets('Dragging active card UP (scrolling down) advances to next card', (WidgetTester tester) async {
     int activeIndex = 0;
 
     await tester.pumpWidget(
@@ -78,10 +79,10 @@ void main() {
             activeIndex: activeIndex,
             swipeThreshold: 60.0,
             onIndexChanged: (idx) => activeIndex = idx,
-            itemBuilder: (context, item, index, isActive) {
+            itemBuilder: (context, item, index, isActive, diff) {
               return Container(
-                alignment: Alignment.topLeft,
-                padding: const EdgeInsets.only(top: 14, left: 16),
+                alignment: diff > 0 ? Alignment.bottomLeft : Alignment.topLeft,
+                padding: const EdgeInsets.all(16),
                 child: Text('$item - ${isActive ? "ACTIVE" : "INACTIVE"}'),
               );
             },
@@ -91,13 +92,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Drag Card 1 past threshold (drag vertically by 120px)
-    await tester.drag(find.text('Card 1 - ACTIVE'), const Offset(0.0, 120.0));
+    // Drag Card 1 UP past threshold (-100px)
+    await tester.drag(find.text('Card 1 - ACTIVE'), const Offset(0.0, -100.0));
     await tester.pumpAndSettle();
 
     // Card 2 should now be active
     expect(activeIndex, 1);
     expect(find.text('Card 2 - ACTIVE'), findsOneWidget);
+
+    // Now drag Card 2 DOWN (+100px) to return to Card 1
+    await tester.drag(find.text('Card 2 - ACTIVE'), const Offset(0.0, 100.0));
+    await tester.pumpAndSettle();
+
+    expect(activeIndex, 0);
+    expect(find.text('Card 1 - ACTIVE'), findsOneWidget);
   });
 
   testWidgets('Dragging active card below threshold snaps back without changing index', (WidgetTester tester) async {
@@ -111,10 +119,10 @@ void main() {
             activeIndex: activeIndex,
             swipeThreshold: 100.0,
             onIndexChanged: (idx) => activeIndex = idx,
-            itemBuilder: (context, item, index, isActive) {
+            itemBuilder: (context, item, index, isActive, diff) {
               return Container(
-                alignment: Alignment.topLeft,
-                padding: const EdgeInsets.only(top: 14, left: 16),
+                alignment: diff > 0 ? Alignment.bottomLeft : Alignment.topLeft,
+                padding: const EdgeInsets.all(16),
                 child: Text('$item - ${isActive ? "ACTIVE" : "INACTIVE"}'),
               );
             },
@@ -125,10 +133,42 @@ void main() {
     await tester.pumpAndSettle();
 
     // Drag slightly (15px vertically) and release
-    await tester.drag(find.text('Card 1 - ACTIVE'), const Offset(0.0, 15.0));
+    await tester.drag(find.text('Card 1 - ACTIVE'), const Offset(0.0, -15.0));
     await tester.pumpAndSettle();
 
     // Card 1 remains active
+    expect(activeIndex, 0);
+    expect(find.text('Card 1 - ACTIVE'), findsOneWidget);
+  });
+
+  testWidgets('WavyCardStack handles boundary drag with resistance and snapback', (WidgetTester tester) async {
+    int activeIndex = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WavyCardStack<String>(
+            items: sampleItems,
+            activeIndex: activeIndex,
+            onIndexChanged: (idx) => activeIndex = idx,
+            itemBuilder: (context, item, index, isActive, diff) {
+              return Container(
+                alignment: diff > 0 ? Alignment.bottomLeft : Alignment.topLeft,
+                padding: const EdgeInsets.all(16),
+                child: Text('$item - ${isActive ? "ACTIVE" : "INACTIVE"}'),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // At index 0, drag DOWN (no card above)
+    await tester.drag(find.text('Card 1 - ACTIVE'), const Offset(0.0, 120.0));
+    await tester.pumpAndSettle();
+
+    // Still index 0 (snapped back cleanly)
     expect(activeIndex, 0);
     expect(find.text('Card 1 - ACTIVE'), findsOneWidget);
   });
@@ -139,7 +179,7 @@ void main() {
         home: Scaffold(
           body: WavyCardStack<String>(
             items: const [],
-            itemBuilder: (context, item, index, isActive) => const SizedBox(),
+            itemBuilder: (context, item, index, isActive, diff) => const SizedBox(),
           ),
         ),
       ),

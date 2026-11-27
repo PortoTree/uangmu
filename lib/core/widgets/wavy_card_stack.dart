@@ -1,16 +1,12 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-enum StackDirection {
-  up,
-  down,
-}
-
-/// A centralized state representing the visual properties of a single card
+/// A centralized state representing the visual transform of a single card
 /// in the [WavyCardStack].
 class CardTransformState {
   final int index;
-  final int relativeIndex; // 0 = active front card, 1 = next card, etc.
+  final int diff; // index - activeIndex (0 = active center, <0 = above, >0 = below)
   final bool isActive;
   final double scale;
   final double rotation; // In radians
@@ -22,7 +18,7 @@ class CardTransformState {
 
   const CardTransformState({
     required this.index,
-    required this.relativeIndex,
+    required this.diff,
     required this.isActive,
     required this.scale,
     required this.rotation,
@@ -34,31 +30,38 @@ class CardTransformState {
   });
 }
 
-/// An interactive, animated wavy card stack inspired by premium physical card decks.
+typedef WavyCardItemBuilder<T> = Widget Function(
+  BuildContext context,
+  T item,
+  int index,
+  bool isActive,
+  int diff,
+);
+
+/// An interactive, animated centered wavy card stack inspired by Revolut & Apple Wallet.
 ///
 /// Features:
-/// - Pure vertical swipe gesture on the active card with spring snapback.
-/// - Top-anchored layout eliminating unnecessary spacing below headers.
-/// - Dynamic depth, subtle rotation, scaling, and elevation per stack layer.
-/// - Hover elevation on desktop / pointer platforms.
-/// - Tap-to-activate any background card with continuous stack rearrangement.
+/// - Active card is prominently centered in the foreground.
+/// - Previous cards peek above the active card; next cards peek below.
+/// - Bi-directional vertical swipe/scroll gestures (drag up = next, drag down = previous).
+/// - Rubber-band spring resistance at stack boundaries (first and last cards).
+/// - Tap-to-activate any peeking card with smooth continuous rearrangement.
+/// - Top-anchored layout eliminating dead space below headers.
 /// - Preserves rigid wavy card clipping without shape distortion.
 class WavyCardStack<T> extends StatefulWidget {
   final List<T> items;
-  final Widget Function(BuildContext context, T item, int index, bool isActive) itemBuilder;
+  final WavyCardItemBuilder<T> itemBuilder;
   final int activeIndex;
   final ValueChanged<int>? onIndexChanged;
   final double? cardWidth;
   final double cardHeight;
   final double stackSpacing;
   final double scaleFactor;
-  final int maxVisibleCards;
   final Duration animationDuration;
   final Curve animationCurve;
   final double swipeThreshold;
   final bool enableSwipe;
   final bool enableHover;
-  final StackDirection stackDirection;
 
   const WavyCardStack({
     super.key,
@@ -68,15 +71,13 @@ class WavyCardStack<T> extends StatefulWidget {
     this.onIndexChanged,
     this.cardWidth,
     this.cardHeight = 185.0,
-    this.stackSpacing = 36.0,
+    this.stackSpacing = 42.0,
     this.scaleFactor = 0.045,
-    this.maxVisibleCards = 4,
-    this.animationDuration = const Duration(milliseconds: 380),
+    this.animationDuration = const Duration(milliseconds: 360),
     this.animationCurve = Curves.easeOutCubic,
-    this.swipeThreshold = 75.0,
+    this.swipeThreshold = 65.0,
     this.enableSwipe = true,
     this.enableHover = true,
-    this.stackDirection = StackDirection.down,
   });
 
   @override
@@ -84,7 +85,7 @@ class WavyCardStack<T> extends StatefulWidget {
 }
 
 class _WavyCardStackState<T> extends State<WavyCardStack<T>>
-    with TickerProviderStateMixin {
+    with SingleTickerProviderStateMixin {
   late int _activeIndex;
   Offset _dragOffset = Offset.zero;
   bool _isDragging = false;
@@ -100,7 +101,7 @@ class _WavyCardStackState<T> extends State<WavyCardStack<T>>
 
     _snapController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 300),
+      duration: const Duration(milliseconds: 280),
     )..addListener(() {
         setState(() {
           _dragOffset = _snapAnimation.value;
@@ -131,18 +132,13 @@ class _WavyCardStackState<T> extends State<WavyCardStack<T>>
     if (widget.items.isEmpty) return;
     final clamped = newIndex.clamp(0, widget.items.length - 1);
     if (clamped == _activeIndex) return;
+    HapticFeedback.lightImpact();
     setState(() {
       _activeIndex = clamped;
       _dragOffset = Offset.zero;
       _isDragging = false;
     });
     widget.onIndexChanged?.call(_activeIndex);
-  }
-
-  void _onSwipeNext() {
-    if (widget.items.length <= 1) return;
-    final nextIndex = (_activeIndex + 1) % widget.items.length;
-    _setActiveIndex(nextIndex);
   }
 
   void _onPanStart(DragStartDetails details) {
@@ -155,9 +151,20 @@ class _WavyCardStackState<T> extends State<WavyCardStack<T>>
 
   void _onPanUpdate(DragUpdateDetails details) {
     if (!widget.enableSwipe || widget.items.length <= 1) return;
+    final dy = details.delta.dy;
+
+    // Apply physical rubber-band resistance at list boundaries
+    double factor = 0.85;
+    if (_activeIndex == 0 && (_dragOffset.dy + dy) > 0) {
+      // First card, dragging down
+      factor = 0.20;
+    } else if (_activeIndex == widget.items.length - 1 && (_dragOffset.dy + dy) < 0) {
+      // Last card, dragging up
+      factor = 0.20;
+    }
+
     setState(() {
-      // Pure vertical swipe tracking with smooth physical resistance
-      _dragOffset = Offset(0, _dragOffset.dy + details.delta.dy * 0.85);
+      _dragOffset = Offset(0, _dragOffset.dy + dy * factor);
     });
   }
 
@@ -168,12 +175,19 @@ class _WavyCardStackState<T> extends State<WavyCardStack<T>>
     });
 
     final velocityDy = details.velocity.pixelsPerSecond.dy;
-    final isFling = velocityDy.abs() > 650;
-    final isPastThreshold = _dragOffset.dy.abs() > widget.swipeThreshold;
+    final isFlingUp = velocityDy < -450;
+    final isFlingDown = velocityDy > 450;
+    final isThresholdUp = _dragOffset.dy < -widget.swipeThreshold;
+    final isThresholdDown = _dragOffset.dy > widget.swipeThreshold;
 
-    if (isPastThreshold || isFling) {
-      _onSwipeNext();
+    if ((isThresholdUp || isFlingUp) && _activeIndex < widget.items.length - 1) {
+      // User swiped up / scrolled down: advance to next card
+      _setActiveIndex(_activeIndex + 1);
+    } else if ((isThresholdDown || isFlingDown) && _activeIndex > 0) {
+      // User swiped down / scrolled up: step back to previous card
+      _setActiveIndex(_activeIndex - 1);
     } else {
+      // Return smoothly to center resting position
       _snapAnimation = Tween<Offset>(
         begin: _dragOffset,
         end: Offset.zero,
@@ -190,23 +204,21 @@ class _WavyCardStackState<T> extends State<WavyCardStack<T>>
   CardTransformState _computeCardState({
     required int index,
     required int totalCards,
-    required int maxK,
+    required double activeTop,
     required double dragProgress,
   }) {
-    int relativeIndex = (index - _activeIndex) % totalCards;
-    if (relativeIndex < 0) relativeIndex += totalCards;
-
-    final bool isActive = relativeIndex == 0;
+    final int diff = index - _activeIndex;
+    final bool isActive = diff == 0;
 
     if (isActive) {
       final double hoverScale = _isHovered && !_isDragging ? 1.02 : 1.0;
-      final double hoverTranslateY = _isHovered && !_isDragging ? -6.0 : 0.0;
-      final double dragRotation = (_dragOffset.dy / 1000.0).clamp(-0.04, 0.04);
-      final double topPos = (maxK * widget.stackSpacing) + _dragOffset.dy + hoverTranslateY;
+      final double hoverTranslateY = _isHovered && !_isDragging ? -4.0 : 0.0;
+      final double dragRotation = (_dragOffset.dy / 1200.0).clamp(-0.035, 0.035);
+      final double topPos = activeTop + _dragOffset.dy + hoverTranslateY;
 
       return CardTransformState(
         index: index,
-        relativeIndex: 0,
+        diff: 0,
         isActive: true,
         scale: hoverScale,
         rotation: dragRotation,
@@ -214,46 +226,113 @@ class _WavyCardStackState<T> extends State<WavyCardStack<T>>
         translateX: 0.0,
         translateY: topPos,
         depth: _isHovered ? 24.0 : 16.0,
-        zIndex: totalCards + 10,
+        zIndex: 100,
       );
     }
 
-    if (relativeIndex <= maxK) {
-      // Background cards subtly advance as active card is pulled vertically
-      final double effectiveK = relativeIndex - (dragProgress * 0.35);
-      final double topPos = (maxK - effectiveK) * widget.stackSpacing;
-      final double scale = (1.0 - (effectiveK * widget.scaleFactor)).clamp(0.7, 1.0);
-      final double rotation = (relativeIndex.isOdd ? -0.012 : 0.012) * relativeIndex;
-      final double opacity = (1.0 - (relativeIndex * 0.12)).clamp(0.4, 1.0);
-      final double depth = (12.0 - relativeIndex * 2.5).clamp(2.0, 12.0);
+    if (diff < 0) {
+      // Cards ABOVE the active card (diff = -1, -2, ...)
+      final int dist = diff.abs();
+      if (dist == 1) {
+        // Immediate previous card: rests at top: 0.0
+        final double followDrag = _dragOffset.dy > 0
+            ? _dragOffset.dy * 0.55
+            : _dragOffset.dy * 0.25;
+        final double topPos = 0.0 + followDrag;
+        final double progress = (_dragOffset.dy / widget.swipeThreshold).clamp(0.0, 1.0);
+        final double scale = (0.95 + (0.05 * progress)).clamp(0.90, 1.0);
+        final double opacity = (0.92 + (0.08 * progress)).clamp(0.60, 1.0);
 
-      return CardTransformState(
-        index: index,
-        relativeIndex: relativeIndex,
-        isActive: false,
-        scale: scale,
-        rotation: rotation,
-        opacity: opacity,
-        translateX: 0.0,
-        translateY: topPos,
-        depth: depth,
-        zIndex: totalCards - relativeIndex,
-      );
+        return CardTransformState(
+          index: index,
+          diff: diff,
+          isActive: false,
+          scale: scale,
+          rotation: -0.015,
+          opacity: opacity,
+          translateX: 0.0,
+          translateY: topPos,
+          depth: 8.0,
+          zIndex: 90,
+        );
+      } else {
+        // Cards further above: tucked under diff == -1 with zero opacity
+        return CardTransformState(
+          index: index,
+          diff: diff,
+          isActive: false,
+          scale: 0.90,
+          rotation: -0.025,
+          opacity: 0.0,
+          translateX: 0.0,
+          translateY: 0.0,
+          depth: 4.0,
+          zIndex: 80 - dist,
+        );
+      }
+    } else {
+      // Cards BELOW the active card (diff = 1, 2, ...)
+      final int dist = diff;
+      if (dist == 1) {
+        // Immediate next card: rests at activeTop + stackSpacing
+        final double baseTop = activeTop + widget.stackSpacing;
+        final double followDrag = _dragOffset.dy < 0
+            ? _dragOffset.dy * 0.55
+            : _dragOffset.dy * 0.25;
+        final double topPos = baseTop + followDrag;
+        final double progress = (-_dragOffset.dy / widget.swipeThreshold).clamp(0.0, 1.0);
+        final double scale = (0.95 + (0.05 * progress)).clamp(0.90, 1.0);
+        final double opacity = (0.92 + (0.08 * progress)).clamp(0.60, 1.0);
+
+        return CardTransformState(
+          index: index,
+          diff: diff,
+          isActive: false,
+          scale: scale,
+          rotation: 0.012,
+          opacity: opacity,
+          translateX: 0.0,
+          translateY: topPos,
+          depth: 8.0,
+          zIndex: 90,
+        );
+      } else if (dist == 2) {
+        // Second card below: peeking further down
+        final double baseTop = activeTop + (2 * widget.stackSpacing);
+        final double followDrag = _dragOffset.dy < 0
+            ? _dragOffset.dy * 0.35
+            : _dragOffset.dy * 0.15;
+        final double topPos = baseTop + followDrag;
+
+        return CardTransformState(
+          index: index,
+          diff: diff,
+          isActive: false,
+          scale: 0.90,
+          rotation: 0.022,
+          opacity: 0.82,
+          translateX: 0.0,
+          translateY: topPos,
+          depth: 6.0,
+          zIndex: 85,
+        );
+      } else {
+        // Cards further below: tucked under diff == 2 with zero opacity
+        final double baseTop = activeTop + (2 * widget.stackSpacing);
+        return CardTransformState(
+          index: index,
+          diff: diff,
+          isActive: false,
+          scale: 0.85,
+          rotation: 0.030,
+          opacity: 0.0,
+          translateX: 0.0,
+          translateY: baseTop,
+          depth: 4.0,
+          zIndex: 80 - dist,
+        );
+      }
     }
-
-    // Hidden cards beyond max visible
-    return CardTransformState(
-      index: index,
-      relativeIndex: relativeIndex,
-      isActive: false,
-      scale: 1.0 - (widget.maxVisibleCards * widget.scaleFactor),
-      rotation: 0.0,
-      opacity: 0.0,
-      translateX: 0.0,
-      translateY: 0.0,
-      depth: 0.0,
-      zIndex: 0,
-    );
   }
 
   @override
@@ -261,20 +340,25 @@ class _WavyCardStackState<T> extends State<WavyCardStack<T>>
     final count = widget.items.length;
     if (count == 0) return const SizedBox.shrink();
 
+    final bool hasAbove = _activeIndex > 0;
+    final int cardsBelow = count - 1 - _activeIndex;
+    final int visibleBelow = math.min(2, math.max(0, cardsBelow));
+
+    // Active card sits at stackSpacing if cards exist above, otherwise at 0.0
+    final double activeTop = hasAbove ? widget.stackSpacing : 0.0;
+
+    // Total container height dynamically hugs the visible stack
+    final double totalContainerHeight = activeTop + widget.cardHeight + (visibleBelow * widget.stackSpacing);
+
     final double dragProgress = _isDragging
         ? (_dragOffset.dy.abs() / widget.swipeThreshold).clamp(0.0, 1.0)
         : 0.0;
-
-    // Number of background cards actually visible
-    final int maxK = math.max(0, math.min(count - 1, widget.maxVisibleCards - 1));
-    // Dynamic height based strictly on the visible cards - zero extra dead space!
-    final double totalContainerHeight = widget.cardHeight + (maxK * widget.stackSpacing);
 
     final states = List.generate(count, (index) {
       return _computeCardState(
         index: index,
         totalCards: count,
-        maxK: maxK,
+        activeTop: activeTop,
         dragProgress: dragProgress,
       );
     });
@@ -286,7 +370,9 @@ class _WavyCardStackState<T> extends State<WavyCardStack<T>>
       builder: (context, constraints) {
         final double width = widget.cardWidth ?? constraints.maxWidth;
 
-        return SizedBox(
+        return AnimatedContainer(
+          duration: widget.animationDuration,
+          curve: widget.animationCurve,
           width: width,
           height: totalContainerHeight,
           child: Stack(
@@ -299,7 +385,7 @@ class _WavyCardStackState<T> extends State<WavyCardStack<T>>
               Widget cardWidget = SizedBox(
                 width: width,
                 height: widget.cardHeight,
-                child: widget.itemBuilder(context, item, state.index, isCurrentActive),
+                child: widget.itemBuilder(context, item, state.index, isCurrentActive, state.diff),
               );
 
               if (widget.enableHover && isCurrentActive) {
@@ -342,7 +428,7 @@ class _WavyCardStackState<T> extends State<WavyCardStack<T>>
                   duration: duration,
                   curve: widget.animationCurve,
                   scale: state.scale,
-                  alignment: Alignment.topCenter,
+                  alignment: state.diff < 0 ? Alignment.bottomCenter : Alignment.topCenter,
                   child: AnimatedRotation(
                     duration: duration,
                     curve: widget.animationCurve,

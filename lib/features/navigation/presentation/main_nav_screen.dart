@@ -4,7 +4,7 @@ import 'package:uangmu/core/theme/app_colors.dart';
 import 'package:uangmu/core/utils/smooth_modal.dart';
 import 'package:uangmu/features/dashboard/presentation/screens/dashboard_screen.dart';
 import 'package:uangmu/features/analytics/presentation/screens/statistics_screen.dart';
-import 'package:uangmu/features/notification/presentation/screens/notification_screen.dart';
+import 'package:uangmu/features/menu/presentation/screens/menu_screen.dart';
 import 'package:uangmu/features/settings/domain/repositories/settings_repository.dart';
 import 'package:uangmu/features/settings/presentation/screens/settings_screen.dart';
 import 'package:uangmu/features/transaction/presentation/widgets/add_transaction_bottom_sheet.dart';
@@ -207,7 +207,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
       ),
       const StatisticsScreen(),
       const SizedBox(), // Placeholder for Center (+)
-      const NotificationScreen(),
+      const MenuScreen(),
       SettingsScreen(settingsRepository: widget.settingsRepository),
     ];
 
@@ -326,12 +326,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
                     ),
                   ),
 
-                  // Tab 3: Pemberitahuan
+                  // Tab 3: Menu
                   _buildNavItem(
                     index: 3,
-                    icon: Icons.notifications_none_rounded,
-                    activeIcon: Icons.notifications_rounded,
-                    label: 'Notifikasi',
+                    icon: Icons.grid_view_outlined,
+                    activeIcon: Icons.grid_view_rounded,
+                    label: 'Menu',
                   ),
                   // Tab 4: Pengaturan
                   _buildNavItem(

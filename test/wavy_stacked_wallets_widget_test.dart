@@ -46,6 +46,10 @@ void main() {
     // Verify Tabungan badge exists
     expect(find.text('Tabungan'), findsOneWidget);
 
+    // Verify watermark icons are rendered
+    expect(find.byIcon(Icons.account_balance_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.savings_rounded), findsNWidgets(2)); // Badge + watermark
+
     // Verify NO card number / masked digits (like "•••• ••••")
     expect(find.textContaining('••••  ••••'), findsNothing);
 
