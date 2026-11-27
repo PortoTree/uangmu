@@ -67,8 +67,12 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
     if (_formKey.currentState?.validate() ?? false) {
       final name = _nameController.text.trim();
       final balance = double.tryParse(_balanceRaw) ?? 0.0;
+      final cleanTargetText = _targetController.text
+          .replaceAll('.', '')
+          .replaceAll(',', '.')
+          .trim();
       final targetAmount = _selectedType == 'savings'
-          ? double.tryParse(_targetController.text.replaceAll(RegExp(r'[^0-9.]'), ''))
+          ? double.tryParse(cleanTargetText)
           : null;
 
       context.read<WalletBloc>().add(

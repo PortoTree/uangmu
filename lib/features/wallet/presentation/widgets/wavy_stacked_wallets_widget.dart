@@ -97,9 +97,7 @@ class _WavyStackedWalletsWidgetState extends State<WavyStackedWalletsWidget> {
     const double expandedHeight = 190.0;
     final int count = widget.wallets.length;
 
-    final double totalHeight = _activeIndex != null
-        ? ((count - 1) * tabHeight) + expandedHeight
-        : ((count - 1) * tabHeight) + 120.0;
+    final double totalHeight = ((count - 1) * tabHeight) + expandedHeight;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -270,20 +268,12 @@ class _WavyStackedWalletsWidgetState extends State<WavyStackedWalletsWidget> {
                                         children: [
                                           Text(
                                             widget.isBalanceHidden
-                                                ? 'Target: Rp ••••••••'
-                                                : 'Target: ${CurrencyFormatter.format(wallet.targetAmount!)}',
+                                                ? 'Target: Rp •••••••• • ${(wallet.savingsProgress * 100).toStringAsFixed(0)}%'
+                                                : 'Target: ${CurrencyFormatter.format(wallet.targetAmount!)} • ${(wallet.savingsProgress * 100).toStringAsFixed(0)}%',
                                             style: TextStyle(
                                               color: Colors.white.withValues(alpha: 0.9),
                                               fontSize: 11,
                                               fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                          Text(
-                                            '${(wallet.savingsProgress * 100).toStringAsFixed(0)}%',
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold,
                                             ),
                                           ),
                                         ],

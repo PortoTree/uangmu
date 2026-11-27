@@ -79,8 +79,7 @@ void main() {
 
     // Now second card is active
     expect(find.text('Total Tabungan'), findsOneWidget);
-    expect(find.text('Target: Rp 20.000.000'), findsOneWidget);
-    expect(find.text('25%'), findsOneWidget);
+    expect(find.text('Target: Rp 20.000.000 • 25%'), findsOneWidget);
   });
 
   testWidgets('WavyStackedWalletsWidget masks balances when isBalanceHidden is true', (WidgetTester tester) async {
