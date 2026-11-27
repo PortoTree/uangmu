@@ -91,8 +91,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Drag Card 1 past threshold (drag horizontally by 120px)
-    await tester.drag(find.text('Card 1 - ACTIVE'), const Offset(120.0, 0.0));
+    // Drag Card 1 past threshold (drag vertically by 120px)
+    await tester.drag(find.text('Card 1 - ACTIVE'), const Offset(0.0, 120.0));
     await tester.pumpAndSettle();
 
     // Card 2 should now be active
@@ -124,8 +124,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Drag slightly (15px) and release
-    await tester.drag(find.text('Card 1 - ACTIVE'), const Offset(15.0, 0.0));
+    // Drag slightly (15px vertically) and release
+    await tester.drag(find.text('Card 1 - ACTIVE'), const Offset(0.0, 15.0));
     await tester.pumpAndSettle();
 
     // Card 1 remains active
