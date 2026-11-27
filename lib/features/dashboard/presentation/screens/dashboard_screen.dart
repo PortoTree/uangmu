@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/smooth_modal.dart';
@@ -14,7 +15,7 @@ import '../../../calculator/presentation/screens/calculator_screen.dart';
 import '../../../reminder/presentation/screens/reminder_screen.dart';
 import '../../../investment/presentation/screens/investment_screen.dart';
 
-class DashboardScreen extends StatelessWidget {
+class DashboardScreen extends StatefulWidget {
   final SettingsRepository? settingsRepository;
   final VoidCallback? onNavigateToStats;
 
@@ -23,6 +24,36 @@ class DashboardScreen extends StatelessWidget {
     this.settingsRepository,
     this.onNavigateToStats,
   });
+
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  bool _isBalanceHidden = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBalanceVisibility();
+  }
+
+  Future<void> _loadBalanceVisibility() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) {
+      setState(() {
+        _isBalanceHidden = prefs.getBool('is_balance_hidden') ?? false;
+      });
+    }
+  }
+
+  Future<void> _toggleBalanceVisibility() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      _isBalanceHidden = !_isBalanceHidden;
+    });
+    await prefs.setBool('is_balance_hidden', _isBalanceHidden);
+  }
 
   void _showAddWalletSheet(BuildContext context) {
     SmoothModal.showSmoothBottomSheet(
@@ -37,7 +68,7 @@ class DashboardScreen extends StatelessWidget {
   }
 
   void _showVoiceAssistantSheet(BuildContext context) {
-    final repo = settingsRepository ?? context.read<SettingsRepository>();
+    final repo = widget.settingsRepository ?? context.read<SettingsRepository>();
     SmoothModal.showSmoothBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -191,14 +222,36 @@ class DashboardScreen extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 10),
-                      Text(
-                        CurrencyFormatter.format(walletState.totalBalance),
-                        style: const TextStyle(
-                          fontSize: 34,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -1,
-                          color: AppColors.textPrimary,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _isBalanceHidden
+                                  ? 'Rp ••••••••'
+                                  : CurrencyFormatter.format(walletState.totalBalance),
+                              style: const TextStyle(
+                                fontSize: 34,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -1,
+                                color: AppColors.textPrimary,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: _toggleBalanceVisibility,
+                            icon: Icon(
+                              _isBalanceHidden
+                                  ? Icons.visibility_off_rounded
+                                  : Icons.visibility_rounded,
+                              color: AppColors.textSecondary,
+                              size: 24,
+                            ),
+                            tooltip: _isBalanceHidden ? 'Tampilkan Saldo' : 'Sembunyikan Saldo',
+                            splashRadius: 20,
+                          ),
+                        ],
                       ),
                       if (walletState.defaultWallet != null) ...[
                         const SizedBox(height: 8),
@@ -269,6 +322,7 @@ class DashboardScreen extends StatelessWidget {
                 // WALLETS Section (Interactive Stacked Wavy Cards)
                 WavyStackedWalletsWidget(
                   wallets: walletState.wallets,
+                  isBalanceHidden: _isBalanceHidden,
                   onAddWallet: () => _showAddWalletSheet(context),
                 ),
 

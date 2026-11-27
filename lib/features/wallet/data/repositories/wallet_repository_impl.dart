@@ -35,6 +35,7 @@ class WalletRepositoryImpl implements WalletRepository {
     required String name,
     required String type,
     double initialBalance = 0.0,
+    double? targetAmount,
     bool isDefault = false,
   }) async {
     final id = _uuid.v4();
@@ -50,6 +51,7 @@ class WalletRepositoryImpl implements WalletRepository {
         name: Value(name.trim()),
         type: Value(type),
         balance: Value(initialBalance),
+        targetAmount: Value(targetAmount),
         isDefault: Value(shouldBeDefault),
         isActive: const Value(true),
         syncStatus: const Value('pending_sync'),
@@ -81,6 +83,7 @@ class WalletRepositoryImpl implements WalletRepository {
       name: entry.name,
       type: entry.type,
       balance: entry.balance,
+      targetAmount: entry.targetAmount,
       isDefault: entry.isDefault,
       isActive: entry.isActive,
       createdAt: entry.createdAt,

@@ -59,6 +59,7 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
         name: event.name,
         type: event.type,
         initialBalance: event.initialBalance,
+        targetAmount: event.targetAmount,
         isDefault: event.isDefault,
       );
     } catch (e) {

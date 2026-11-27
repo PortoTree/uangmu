@@ -47,5 +47,27 @@ void main() {
       ),
     );
   });
+
+  test('create savings wallet with targetAmount emits loaded state with savings wallet', () async {
+    bloc.add(const CreateWalletEvent(
+      name: 'Tabungan Rumah',
+      type: 'savings',
+      initialBalance: 5000000,
+      targetAmount: 50000000,
+    ));
+
+    await expectLater(
+      bloc.stream,
+      emitsThrough(
+        predicate<WalletState>((state) =>
+            state.status == WalletStatus.loaded &&
+            state.wallets.any((w) =>
+                w.name == 'Tabungan Rumah' &&
+                w.isSavings &&
+                w.targetAmount == 50000000 &&
+                w.balance == 5000000)),
+      ),
+    );
+  });
 }
 

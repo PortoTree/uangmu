@@ -1,5 +1,7 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:drift/native.dart';
 import 'package:uangmu/core/database/app_database.dart';
 import 'package:uangmu/features/wallet/data/repositories/wallet_repository_impl.dart';
@@ -27,8 +29,9 @@ class FakeAudioRecordingService implements AudioRecordingService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('Dashboard renders +UangMu brand and total balance card', (WidgetTester tester) async {
+  testWidgets('Dashboard renders +UangMu brand, total balance card, and toggles hide balance', (WidgetTester tester) async {
     FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
     final db = AppDatabase(NativeDatabase.memory());
     final walletRepository = WalletRepositoryImpl(database: db);
     final categoryRepository = CategoryRepositoryImpl(database: db);
@@ -57,6 +60,21 @@ void main() {
     expect(find.text('Total Saldo Keseluruhan'), findsOneWidget);
     expect(find.text('Rp 0'), findsOneWidget);
     expect(find.text('Belum Ada Dompet'), findsOneWidget);
+
+    // Test eye toggle for show/hide balance
+    expect(find.byIcon(Icons.visibility_rounded), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.visibility_rounded));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rp ••••••••'), findsOneWidget);
+    expect(find.byIcon(Icons.visibility_off_rounded), findsOneWidget);
+
+    // Toggle back
+    await tester.tap(find.byIcon(Icons.visibility_off_rounded));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rp 0'), findsOneWidget);
+    expect(find.byIcon(Icons.visibility_rounded), findsOneWidget);
 
     await db.close();
   });

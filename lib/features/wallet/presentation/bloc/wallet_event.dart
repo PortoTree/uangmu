@@ -16,17 +16,19 @@ class CreateWalletEvent extends WalletEvent {
   final String name;
   final String type;
   final double initialBalance;
+  final double? targetAmount;
   final bool isDefault;
 
   const CreateWalletEvent({
     required this.name,
     required this.type,
     this.initialBalance = 0.0,
+    this.targetAmount,
     this.isDefault = false,
   });
 
   @override
-  List<Object?> get props => [name, type, initialBalance, isDefault];
+  List<Object?> get props => [name, type, initialBalance, targetAmount, isDefault];
 }
 
 class SetDefaultWalletEvent extends WalletEvent {

@@ -8,6 +8,7 @@ abstract class WalletRepository {
     required String name,
     required String type,
     double initialBalance = 0.0,
+    double? targetAmount,
     bool isDefault = false,
   });
   Future<void> updateBalance(String walletId, double newBalance);

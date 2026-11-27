@@ -61,6 +61,17 @@ class $WalletsTable extends Wallets with TableInfo<$WalletsTable, WalletEntry> {
     requiredDuringInsert: false,
     defaultValue: const Constant(0.0),
   );
+  static const VerificationMeta _targetAmountMeta = const VerificationMeta(
+    'targetAmount',
+  );
+  @override
+  late final GeneratedColumn<double> targetAmount = GeneratedColumn<double>(
+    'target_amount',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _isDefaultMeta = const VerificationMeta(
     'isDefault',
   );
@@ -134,6 +145,7 @@ class $WalletsTable extends Wallets with TableInfo<$WalletsTable, WalletEntry> {
     name,
     type,
     balance,
+    targetAmount,
     isDefault,
     isActive,
     syncStatus,
@@ -181,6 +193,15 @@ class $WalletsTable extends Wallets with TableInfo<$WalletsTable, WalletEntry> {
       context.handle(
         _balanceMeta,
         balance.isAcceptableOrUnknown(data['balance']!, _balanceMeta),
+      );
+    }
+    if (data.containsKey('target_amount')) {
+      context.handle(
+        _targetAmountMeta,
+        targetAmount.isAcceptableOrUnknown(
+          data['target_amount']!,
+          _targetAmountMeta,
+        ),
       );
     }
     if (data.containsKey('is_default')) {
@@ -242,6 +263,10 @@ class $WalletsTable extends Wallets with TableInfo<$WalletsTable, WalletEntry> {
         DriftSqlType.double,
         data['${effectivePrefix}balance'],
       )!,
+      targetAmount: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}target_amount'],
+      ),
       isDefault: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_default'],
@@ -277,6 +302,7 @@ class WalletEntry extends DataClass implements Insertable<WalletEntry> {
   final String name;
   final String type;
   final double balance;
+  final double? targetAmount;
   final bool isDefault;
   final bool isActive;
   final String syncStatus;
@@ -288,6 +314,7 @@ class WalletEntry extends DataClass implements Insertable<WalletEntry> {
     required this.name,
     required this.type,
     required this.balance,
+    this.targetAmount,
     required this.isDefault,
     required this.isActive,
     required this.syncStatus,
@@ -304,6 +331,9 @@ class WalletEntry extends DataClass implements Insertable<WalletEntry> {
     map['name'] = Variable<String>(name);
     map['type'] = Variable<String>(type);
     map['balance'] = Variable<double>(balance);
+    if (!nullToAbsent || targetAmount != null) {
+      map['target_amount'] = Variable<double>(targetAmount);
+    }
     map['is_default'] = Variable<bool>(isDefault);
     map['is_active'] = Variable<bool>(isActive);
     map['sync_status'] = Variable<String>(syncStatus);
@@ -321,6 +351,9 @@ class WalletEntry extends DataClass implements Insertable<WalletEntry> {
       name: Value(name),
       type: Value(type),
       balance: Value(balance),
+      targetAmount: targetAmount == null && nullToAbsent
+          ? const Value.absent()
+          : Value(targetAmount),
       isDefault: Value(isDefault),
       isActive: Value(isActive),
       syncStatus: Value(syncStatus),
@@ -340,6 +373,7 @@ class WalletEntry extends DataClass implements Insertable<WalletEntry> {
       name: serializer.fromJson<String>(json['name']),
       type: serializer.fromJson<String>(json['type']),
       balance: serializer.fromJson<double>(json['balance']),
+      targetAmount: serializer.fromJson<double?>(json['targetAmount']),
       isDefault: serializer.fromJson<bool>(json['isDefault']),
       isActive: serializer.fromJson<bool>(json['isActive']),
       syncStatus: serializer.fromJson<String>(json['syncStatus']),
@@ -356,6 +390,7 @@ class WalletEntry extends DataClass implements Insertable<WalletEntry> {
       'name': serializer.toJson<String>(name),
       'type': serializer.toJson<String>(type),
       'balance': serializer.toJson<double>(balance),
+      'targetAmount': serializer.toJson<double?>(targetAmount),
       'isDefault': serializer.toJson<bool>(isDefault),
       'isActive': serializer.toJson<bool>(isActive),
       'syncStatus': serializer.toJson<String>(syncStatus),
@@ -370,6 +405,7 @@ class WalletEntry extends DataClass implements Insertable<WalletEntry> {
     String? name,
     String? type,
     double? balance,
+    Value<double?> targetAmount = const Value.absent(),
     bool? isDefault,
     bool? isActive,
     String? syncStatus,
@@ -381,6 +417,7 @@ class WalletEntry extends DataClass implements Insertable<WalletEntry> {
     name: name ?? this.name,
     type: type ?? this.type,
     balance: balance ?? this.balance,
+    targetAmount: targetAmount.present ? targetAmount.value : this.targetAmount,
     isDefault: isDefault ?? this.isDefault,
     isActive: isActive ?? this.isActive,
     syncStatus: syncStatus ?? this.syncStatus,
@@ -394,6 +431,9 @@ class WalletEntry extends DataClass implements Insertable<WalletEntry> {
       name: data.name.present ? data.name.value : this.name,
       type: data.type.present ? data.type.value : this.type,
       balance: data.balance.present ? data.balance.value : this.balance,
+      targetAmount: data.targetAmount.present
+          ? data.targetAmount.value
+          : this.targetAmount,
       isDefault: data.isDefault.present ? data.isDefault.value : this.isDefault,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
       syncStatus: data.syncStatus.present
@@ -412,6 +452,7 @@ class WalletEntry extends DataClass implements Insertable<WalletEntry> {
           ..write('name: $name, ')
           ..write('type: $type, ')
           ..write('balance: $balance, ')
+          ..write('targetAmount: $targetAmount, ')
           ..write('isDefault: $isDefault, ')
           ..write('isActive: $isActive, ')
           ..write('syncStatus: $syncStatus, ')
@@ -428,6 +469,7 @@ class WalletEntry extends DataClass implements Insertable<WalletEntry> {
     name,
     type,
     balance,
+    targetAmount,
     isDefault,
     isActive,
     syncStatus,
@@ -443,6 +485,7 @@ class WalletEntry extends DataClass implements Insertable<WalletEntry> {
           other.name == this.name &&
           other.type == this.type &&
           other.balance == this.balance &&
+          other.targetAmount == this.targetAmount &&
           other.isDefault == this.isDefault &&
           other.isActive == this.isActive &&
           other.syncStatus == this.syncStatus &&
@@ -456,6 +499,7 @@ class WalletsCompanion extends UpdateCompanion<WalletEntry> {
   final Value<String> name;
   final Value<String> type;
   final Value<double> balance;
+  final Value<double?> targetAmount;
   final Value<bool> isDefault;
   final Value<bool> isActive;
   final Value<String> syncStatus;
@@ -468,6 +512,7 @@ class WalletsCompanion extends UpdateCompanion<WalletEntry> {
     this.name = const Value.absent(),
     this.type = const Value.absent(),
     this.balance = const Value.absent(),
+    this.targetAmount = const Value.absent(),
     this.isDefault = const Value.absent(),
     this.isActive = const Value.absent(),
     this.syncStatus = const Value.absent(),
@@ -481,6 +526,7 @@ class WalletsCompanion extends UpdateCompanion<WalletEntry> {
     required String name,
     this.type = const Value.absent(),
     this.balance = const Value.absent(),
+    this.targetAmount = const Value.absent(),
     this.isDefault = const Value.absent(),
     this.isActive = const Value.absent(),
     this.syncStatus = const Value.absent(),
@@ -495,6 +541,7 @@ class WalletsCompanion extends UpdateCompanion<WalletEntry> {
     Expression<String>? name,
     Expression<String>? type,
     Expression<double>? balance,
+    Expression<double>? targetAmount,
     Expression<bool>? isDefault,
     Expression<bool>? isActive,
     Expression<String>? syncStatus,
@@ -508,6 +555,7 @@ class WalletsCompanion extends UpdateCompanion<WalletEntry> {
       if (name != null) 'name': name,
       if (type != null) 'type': type,
       if (balance != null) 'balance': balance,
+      if (targetAmount != null) 'target_amount': targetAmount,
       if (isDefault != null) 'is_default': isDefault,
       if (isActive != null) 'is_active': isActive,
       if (syncStatus != null) 'sync_status': syncStatus,
@@ -523,6 +571,7 @@ class WalletsCompanion extends UpdateCompanion<WalletEntry> {
     Value<String>? name,
     Value<String>? type,
     Value<double>? balance,
+    Value<double?>? targetAmount,
     Value<bool>? isDefault,
     Value<bool>? isActive,
     Value<String>? syncStatus,
@@ -536,6 +585,7 @@ class WalletsCompanion extends UpdateCompanion<WalletEntry> {
       name: name ?? this.name,
       type: type ?? this.type,
       balance: balance ?? this.balance,
+      targetAmount: targetAmount ?? this.targetAmount,
       isDefault: isDefault ?? this.isDefault,
       isActive: isActive ?? this.isActive,
       syncStatus: syncStatus ?? this.syncStatus,
@@ -562,6 +612,9 @@ class WalletsCompanion extends UpdateCompanion<WalletEntry> {
     }
     if (balance.present) {
       map['balance'] = Variable<double>(balance.value);
+    }
+    if (targetAmount.present) {
+      map['target_amount'] = Variable<double>(targetAmount.value);
     }
     if (isDefault.present) {
       map['is_default'] = Variable<bool>(isDefault.value);
@@ -592,6 +645,7 @@ class WalletsCompanion extends UpdateCompanion<WalletEntry> {
           ..write('name: $name, ')
           ..write('type: $type, ')
           ..write('balance: $balance, ')
+          ..write('targetAmount: $targetAmount, ')
           ..write('isDefault: $isDefault, ')
           ..write('isActive: $isActive, ')
           ..write('syncStatus: $syncStatus, ')
@@ -2130,6 +2184,7 @@ typedef $$WalletsTableCreateCompanionBuilder =
       required String name,
       Value<String> type,
       Value<double> balance,
+      Value<double?> targetAmount,
       Value<bool> isDefault,
       Value<bool> isActive,
       Value<String> syncStatus,
@@ -2144,6 +2199,7 @@ typedef $$WalletsTableUpdateCompanionBuilder =
       Value<String> name,
       Value<String> type,
       Value<double> balance,
+      Value<double?> targetAmount,
       Value<bool> isDefault,
       Value<bool> isActive,
       Value<String> syncStatus,
@@ -2206,6 +2262,11 @@ class $$WalletsTableFilterComposer
 
   ColumnFilters<double> get balance => $composableBuilder(
     column: $table.balance,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get targetAmount => $composableBuilder(
+    column: $table.targetAmount,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2294,6 +2355,11 @@ class $$WalletsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get targetAmount => $composableBuilder(
+    column: $table.targetAmount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isDefault => $composableBuilder(
     column: $table.isDefault,
     builder: (column) => ColumnOrderings(column),
@@ -2343,6 +2409,11 @@ class $$WalletsTableAnnotationComposer
 
   GeneratedColumn<double> get balance =>
       $composableBuilder(column: $table.balance, builder: (column) => column);
+
+  GeneratedColumn<double> get targetAmount => $composableBuilder(
+    column: $table.targetAmount,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<bool> get isDefault =>
       $composableBuilder(column: $table.isDefault, builder: (column) => column);
@@ -2420,6 +2491,7 @@ class $$WalletsTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<String> type = const Value.absent(),
                 Value<double> balance = const Value.absent(),
+                Value<double?> targetAmount = const Value.absent(),
                 Value<bool> isDefault = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
@@ -2432,6 +2504,7 @@ class $$WalletsTableTableManager
                 name: name,
                 type: type,
                 balance: balance,
+                targetAmount: targetAmount,
                 isDefault: isDefault,
                 isActive: isActive,
                 syncStatus: syncStatus,
@@ -2446,6 +2519,7 @@ class $$WalletsTableTableManager
                 required String name,
                 Value<String> type = const Value.absent(),
                 Value<double> balance = const Value.absent(),
+                Value<double?> targetAmount = const Value.absent(),
                 Value<bool> isDefault = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
                 Value<String> syncStatus = const Value.absent(),
@@ -2458,6 +2532,7 @@ class $$WalletsTableTableManager
                 name: name,
                 type: type,
                 balance: balance,
+                targetAmount: targetAmount,
                 isDefault: isDefault,
                 isActive: isActive,
                 syncStatus: syncStatus,

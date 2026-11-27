@@ -16,6 +16,8 @@ class WalletCard extends StatelessWidget {
 
   IconData _getWalletIcon(String type) {
     switch (type.toLowerCase()) {
+      case 'savings':
+        return Icons.savings_rounded;
       case 'bank':
         return Icons.account_balance_rounded;
       case 'ewallet':
@@ -30,6 +32,8 @@ class WalletCard extends StatelessWidget {
 
   Color _getWalletColor(BuildContext context, String type) {
     switch (type.toLowerCase()) {
+      case 'savings':
+        return const Color(0xFFF59E0B);
       case 'bank':
         return const Color(0xFF1E88E5);
       case 'ewallet':

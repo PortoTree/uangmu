@@ -17,6 +17,7 @@ class AddWalletBottomSheet extends StatefulWidget {
 class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
+  final _targetController = TextEditingController();
 
   String _selectedType = 'cash';
   bool _isDefault = false;
@@ -27,12 +28,14 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
     {'type': 'cash', 'label': 'Tunai', 'icon': Icons.account_balance_wallet_rounded},
     {'type': 'bank', 'label': 'Bank', 'icon': Icons.account_balance_rounded},
     {'type': 'ewallet', 'label': 'E-Wallet', 'icon': Icons.phone_android_rounded},
+    {'type': 'savings', 'label': 'Tabungan', 'icon': Icons.savings_rounded},
     {'type': 'investment', 'label': 'Investasi', 'icon': Icons.trending_up_rounded},
   ];
 
   @override
   void dispose() {
     _nameController.dispose();
+    _targetController.dispose();
     super.dispose();
   }
 
@@ -64,12 +67,16 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
     if (_formKey.currentState?.validate() ?? false) {
       final name = _nameController.text.trim();
       final balance = double.tryParse(_balanceRaw) ?? 0.0;
+      final targetAmount = _selectedType == 'savings'
+          ? double.tryParse(_targetController.text.replaceAll(RegExp(r'[^0-9.]'), ''))
+          : null;
 
       context.read<WalletBloc>().add(
             CreateWalletEvent(
               name: name,
               type: _selectedType,
               initialBalance: balance,
+              targetAmount: targetAmount,
               isDefault: _isDefault,
             ),
           );
@@ -222,6 +229,29 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
                         return null;
                       },
                     ),
+
+                    if (_selectedType == 'savings') ...[
+                      const SizedBox(height: 18),
+                      TextFormField(
+                        controller: _targetController,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: 'Target Tabungan (Opsional)',
+                          hintText: 'Contoh: 10.000.000',
+                          filled: true,
+                          fillColor: AppColors.surfaceVariant,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide.none,
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+                          ),
+                          prefixIcon: const Icon(Icons.track_changes_rounded, color: AppColors.primary),
+                        ),
+                      ),
+                    ],
 
                     const SizedBox(height: 18),
 

@@ -62,5 +62,24 @@ void main() {
     wallets = await repository.getWallets();
     expect(wallets.isEmpty, isTrue);
   });
+
+  test('createWallet with savings type and targetAmount persists correctly', () async {
+    await repository.createWallet(
+      name: 'Tabungan Nikah',
+      type: 'savings',
+      initialBalance: 2500000,
+      targetAmount: 10000000,
+    );
+
+    final wallets = await repository.getWallets();
+    expect(wallets.length, 1);
+    final wallet = wallets.first;
+    expect(wallet.name, 'Tabungan Nikah');
+    expect(wallet.type, 'savings');
+    expect(wallet.isSavings, isTrue);
+    expect(wallet.balance, 2500000);
+    expect(wallet.targetAmount, 10000000);
+    expect(wallet.savingsProgress, 0.25);
+  });
 }
 

@@ -5,8 +5,9 @@ class Wallets extends Table {
   TextColumn get id => text()();
   TextColumn get userId => text().nullable()();
   TextColumn get name => text().withLength(min: 1, max: 50)();
-  TextColumn get type => text().withDefault(const Constant('cash'))(); // cash, bank, ewallet, other
+  TextColumn get type => text().withDefault(const Constant('cash'))(); // cash, bank, ewallet, other, savings
   RealColumn get balance => real().withDefault(const Constant(0.0))();
+  RealColumn get targetAmount => real().nullable()(); // Target tabungan opsional
   BoolColumn get isDefault => boolean().withDefault(const Constant(false))();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   TextColumn get syncStatus => text().withDefault(const Constant('synced'))(); // synced, pending_sync, pending_delete
