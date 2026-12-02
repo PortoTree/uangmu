@@ -25,6 +25,17 @@ class WalletState extends Equatable {
     }
   }
 
+  double get defaultWalletBalance => defaultWallet?.balance ?? 0.0;
+
+  List<WalletModel> get otherWallets {
+    final primary = defaultWallet;
+    if (primary == null) return const [];
+    return wallets.where((w) => w.id != primary.id).toList();
+  }
+
+  double get otherWalletsBalance =>
+      otherWallets.fold(0.0, (sum, wallet) => sum + wallet.balance);
+
   WalletState copyWith({
     WalletStatus? status,
     List<WalletModel>? wallets,

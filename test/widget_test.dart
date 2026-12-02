@@ -63,7 +63,16 @@ void main() {
     expect(find.text('+UangMu'), findsNothing);
     expect(find.text('Total Saldo Keseluruhan'), findsNothing);
     expect(find.byKey(const ValueKey('header_home_logo_button')), findsOneWidget);
-    expect(find.text('Rp 0'), findsOneWidget);
+    expect(find.text('Rp 0'), findsNWidgets(3)); // Header + Dompet Utama + Saldo Lainnya
+
+    // 2 balance summary cards directly below header (left: Dompet Utama, right: Saldo Lainnya)
+    final primaryCard = find.byKey(const ValueKey('primary_wallet_balance_card'));
+    final otherCard = find.byKey(const ValueKey('other_wallets_balance_card'));
+    expect(primaryCard, findsOneWidget);
+    expect(otherCard, findsOneWidget);
+    expect(tester.getTopLeft(primaryCard).dx, lessThan(tester.getTopLeft(otherCard).dx));
+    expect(find.text('Dompet Utama'), findsOneWidget);
+    expect(find.text('Saldo Lainnya'), findsOneWidget);
 
     // Home top header starts transparent with white balance text over blue backdrop
     expect(find.byKey(const ValueKey('home_blue_backdrop')), findsOneWidget);
@@ -76,6 +85,46 @@ void main() {
       find.byKey(const ValueKey('header_total_balance_text')),
     );
     expect(headerText.style?.color, Colors.white);
+
+    // Create wallets and verify primary vs non-primary balance breakdown
+    expect(find.text('Belum Ada Dompet'), findsOneWidget);
+    await walletRepository.createWallet(
+      name: 'BCA',
+      type: 'bank',
+      initialBalance: 1000000,
+      isDefault: true,
+    );
+    await walletRepository.createWallet(
+      name: 'GoPay',
+      type: 'ewallet',
+      initialBalance: 250000,
+    );
+    await walletRepository.createWallet(
+      name: 'Cash/Tunai',
+      type: 'cash',
+      initialBalance: 150000,
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('persistent_header_container')),
+        matching: find.text('Rp 1.400.000'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: primaryCard, matching: find.text('Rp 1.000.000')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: otherCard, matching: find.text('Rp 400.000')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: otherCard, matching: find.text('2 dompet lainnya')),
+      findsOneWidget,
+    );
 
     // Quick menu shortcuts in Home body: "Menu" title + Patungan instead of Kategori
     expect(
@@ -90,7 +139,6 @@ void main() {
     expect(find.text('Patungan'), findsOneWidget);
     expect(find.text('Investasi'), findsOneWidget);
     expect(find.text('Kategori'), findsNothing);
-    expect(find.text('Belum Ada Dompet'), findsOneWidget);
 
     // Tap Patungan shortcut -> opens PatunganScreen and splits bill accurately
     await tester.tap(find.text('Patungan'));
@@ -114,19 +162,25 @@ void main() {
     expect(find.text('Notifikasi'), findsOneWidget);
     expect(find.text('Akun'), findsOneWidget);
 
-    // Test eye toggle in persistent header
+    // Test eye toggle in persistent header hides header & both summary cards
     expect(find.byIcon(Icons.visibility_rounded), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('header_balance_visibility_button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Rp ••••••••'), findsOneWidget);
+    expect(find.text('Rp ••••••••'), findsAtLeast(3));
     expect(find.byIcon(Icons.visibility_off_rounded), findsOneWidget);
 
     // Toggle back
     await tester.tap(find.byKey(const ValueKey('header_balance_visibility_button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Rp 0'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('persistent_header_container')),
+        matching: find.text('Rp 1.400.000'),
+      ),
+      findsOneWidget,
+    );
     expect(find.byIcon(Icons.visibility_rounded), findsOneWidget);
 
     // Switch to Statistik tab -> circular category icon button on right of title opens CategoryScreen
@@ -144,7 +198,13 @@ void main() {
     await tester.tap(find.text('Notifikasi'));
     await tester.pumpAndSettle();
     expect(find.text('Pemberitahuan'), findsOneWidget);
-    expect(find.text('Rp 0'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('persistent_header_container')),
+        matching: find.text('Rp 1.400.000'),
+      ),
+      findsOneWidget,
+    );
 
     // Switch to Akun tab -> profile card, Pusat Bantuan, Pengaturan, Tentang, Logout
     await tester.tap(find.byKey(const ValueKey('nav_account_tab')));
@@ -159,7 +219,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('header_home_logo_button')));
     await tester.pumpAndSettle();
     expect(find.text('Patungan'), findsOneWidget);
-    expect(find.text('Belum Ada Dompet'), findsOneWidget);
+    expect(find.byKey(const ValueKey('primary_wallet_balance_card')), findsOneWidget);
 
     // Verify draggable floating AI assistant button starts bottom-right and moves freely on drag
     final assistantFinder = find.byKey(const ValueKey('floating_ai_assistant_button'));

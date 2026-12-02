@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/smooth_modal.dart';
 import '../../../calculator/presentation/screens/calculator_screen.dart';
 import '../../../investment/presentation/screens/investment_screen.dart';
@@ -77,6 +78,113 @@ class DashboardScreen extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => const AddWalletBottomSheet(),
+    );
+  }
+
+  Widget _buildBalanceSummaryCard({
+    required Key cardKey,
+    required IconData icon,
+    required String title,
+    required double amount,
+    required String subtitle,
+  }) {
+    return Container(
+      key: cardKey,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.28),
+          width: 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, color: Colors.white, size: 13),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.92),
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              isBalanceHidden ? 'Rp ••••••••' : CurrencyFormatter.format(amount),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.4,
+              ),
+              maxLines: 1,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            subtitle,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.8),
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBalanceBreakdownRow(WalletState walletState) {
+    final primaryWallet = walletState.defaultWallet;
+    final otherCount = walletState.otherWallets.length;
+
+    return Row(
+      children: [
+        Expanded(
+          child: _buildBalanceSummaryCard(
+            cardKey: const ValueKey('primary_wallet_balance_card'),
+            icon: Icons.account_balance_wallet_rounded,
+            title: 'Dompet Utama',
+            amount: walletState.defaultWalletBalance,
+            subtitle: primaryWallet?.name ?? 'Belum ada dompet',
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _buildBalanceSummaryCard(
+            cardKey: const ValueKey('other_wallets_balance_card'),
+            icon: Icons.layers_rounded,
+            title: 'Saldo Lainnya',
+            amount: walletState.otherWalletsBalance,
+            subtitle: '$otherCount dompet lainnya',
+          ),
+        ),
+      ],
     );
   }
 
@@ -186,13 +294,13 @@ class DashboardScreen extends StatelessWidget {
           padding: EdgeInsets.zero,
           child: Stack(
             children: [
-              // Full-width theme blue backdrop behind header + overlapping upper quick menu
+              // Full-width theme blue backdrop behind header, balance summary row & upper quick menu
               Positioned(
                 key: const ValueKey('home_blue_backdrop'),
                 top: 0,
                 left: 0,
                 right: 0,
-                height: topInset + 82,
+                height: topInset + 186,
                 child: Container(
                   decoration: const BoxDecoration(
                     gradient: LinearGradient(
@@ -209,10 +317,15 @@ class DashboardScreen extends StatelessWidget {
 
               // Foreground Home content
               Padding(
-                padding: EdgeInsets.fromLTRB(20, topInset + 10, 20, 100),
+                padding: EdgeInsets.fromLTRB(20, topInset + 8, 20, 100),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Primary wallet balance (left) & other wallets total (right)
+                    _buildBalanceBreakdownRow(walletState),
+
+                    const SizedBox(height: 14),
+
                     // Elevated Quick Menu Section (Kalkulator, Pengingat, Patungan, Investasi)
                     _buildQuickMenuBar(context),
 
