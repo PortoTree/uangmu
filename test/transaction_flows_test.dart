@@ -232,10 +232,11 @@ void main() {
     final sheetSize = tester.getSize(find.byType(VoiceAssistantBottomSheet));
     expect(sheetSize.height, greaterThanOrEqualTo(580));
 
-    // Empty chat shows green voice pill in user area and shortcuts + [+ Pesan khusus] above composer
+    // Empty chat shows green voice pill in user area and collapsed minimalist shortcut handle
     expect(find.byKey(const ValueKey('voice_empty_chat_pill')), findsOneWidget);
     expect(find.text('Ketuk untuk Mulai Bicara'), findsOneWidget);
-    expect(find.text('+ Pesan khusus'), findsOneWidget);
+    expect(find.byKey(const ValueKey('voice_shortcut_handle')), findsOneWidget);
+    expect(find.text('+ Pesan khusus'), findsNothing);
 
     // Send text to parse
     expect(find.byType(TextField), findsOneWidget);
@@ -253,8 +254,18 @@ void main() {
 
     expect(find.textContaining('1 transaksi'), findsOneWidget);
     expect(find.text('Makan siang'), findsOneWidget);
-    // Horizontal shortcut strip remains accessible after chat history exists
+
+    // Expanding shortcut overlay must NOT push chat bubbles
+    final bubblePosBefore = tester.getTopLeft(find.text('Makan siang 25rb'));
+    await tester.tap(find.byKey(const ValueKey('voice_shortcut_handle')));
+    await tester.pumpAndSettle();
     expect(find.text('+ Pesan khusus'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Makan siang 25rb')), bubblePosBefore);
+
+    // Collapse shortcut overlay cleanly
+    await tester.tap(find.byKey(const ValueKey('voice_shortcut_handle')));
+    await tester.pumpAndSettle();
+    expect(find.text('+ Pesan khusus'), findsNothing);
 
     // Open Edit Transaksi modal
     await tester.tap(find.text('Makan siang'));
@@ -362,7 +373,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Starts with 3 defaults + [+ Pesan khusus]
+    // Collapsed initially -> drag up handle to expand vertical shortcut cards
+    expect(find.text('+ Pesan khusus'), findsNothing);
+    await tester.drag(find.byKey(const ValueKey('voice_shortcut_handle')), const Offset(0, -180));
+    await tester.pumpAndSettle();
+
+    // Starts with 3 defaults + [+ Pesan khusus] at bottom
     expect(find.text('+ Pesan khusus'), findsOneWidget);
 
     // Edit the first default shortcut via pencil icon
@@ -399,7 +415,19 @@ void main() {
 
     expect((await chatStorage.loadShortcuts()).length, 5);
     expect(find.text('Ngopi 20rb pakai QRIS'), findsNothing);
+    final addBtnAfterDelete = find.byKey(const ValueKey('voice_add_shortcut_button'));
+    await tester.ensureVisible(addBtnAfterDelete);
+    expect(addBtnAfterDelete, findsOneWidget);
 
+    // Tapping a shortcut card sends prompt and auto-collapses the overlay
+    await tester.ensureVisible(find.byKey(const ValueKey('shortcut_card_0')));
+    await tester.tap(find.text('Beli bensin 30rb dan kopi 18rb'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const ValueKey('voice_add_shortcut_button')), findsNothing);
+    expect(find.text('Beli bensin 30rb dan kopi 18rb'), findsOneWidget);
+
+    await tester.pumpAndSettle();
     await db.close();
   });
 }

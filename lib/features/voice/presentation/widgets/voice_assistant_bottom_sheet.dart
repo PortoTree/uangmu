@@ -49,6 +49,9 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   List<String> _shortcuts = List<String>.from(VoiceChatStorage.defaultShortcuts);
   int _msgSeq = 0;
   bool _awaitingAiResponse = false;
+  bool _isShortcutExpanded = false;
+  bool _isDraggingShortcut = false;
+  double? _shortcutDragHeight;
 
   bool _isCheckingApiKey = true;
   bool _isByokEnabled = true;
@@ -242,6 +245,9 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
         ),
       );
       _awaitingAiResponse = true;
+      _isShortcutExpanded = false;
+      _isDraggingShortcut = false;
+      _shortcutDragHeight = null;
     });
     _persistMessages();
     _scrollToBottom();
@@ -277,6 +283,9 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
         ),
       );
       _awaitingAiResponse = true;
+      _isShortcutExpanded = false;
+      _isDraggingShortcut = false;
+      _shortcutDragHeight = null;
     });
     if (overrideText == null) {
       _textController.clear();
@@ -888,29 +897,59 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                 ),
                 Divider(height: 1, color: Colors.grey.shade200),
 
-                // Scrollable Chat Room Messages
+                // Scrollable Chat Room Messages + Floating Expand-Up Shortcut Layer
                 Expanded(
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final maxBubbleWidth = (constraints.maxWidth - 32) * 0.82;
+                      final maxShortcutBodyHeight =
+                          (constraints.maxHeight * 0.62).clamp(110.0, 270.0);
+                      final showShortcutOverlay = state is! VoiceRecording;
 
-                      return ListView.builder(
-                        controller: _scrollController,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                        itemCount: _messages.length + (showVoiceActionPill ? 1 : 0),
-                        itemBuilder: (context, index) {
-                          if (index == _messages.length) {
-                            return _buildEmptyChatVoicePill();
-                          }
-                          return _buildChatBubble(_messages[index], maxBubbleWidth);
-                        },
+                      return Stack(
+                        children: [
+                          Positioned.fill(
+                            child: ListView.builder(
+                              controller: _scrollController,
+                              padding: EdgeInsets.fromLTRB(
+                                16,
+                                14,
+                                16,
+                                showShortcutOverlay ? 40 : 14,
+                              ),
+                              itemCount: _messages.length + (showVoiceActionPill ? 1 : 0),
+                              itemBuilder: (context, index) {
+                                if (index == _messages.length) {
+                                  return _buildEmptyChatVoicePill();
+                                }
+                                return _buildChatBubble(_messages[index], maxBubbleWidth);
+                              },
+                            ),
+                          ),
+                          if (showShortcutOverlay && _isShortcutExpanded && !_isDraggingShortcut)
+                            Positioned.fill(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.translucent,
+                                onTap: () {
+                                  setState(() {
+                                    _isShortcutExpanded = false;
+                                    _shortcutDragHeight = null;
+                                  });
+                                },
+                              ),
+                            ),
+                          if (showShortcutOverlay)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: _buildExpandableShortcutOverlay(maxShortcutBodyHeight),
+                            ),
+                        ],
                       );
                     },
                   ),
                 ),
-
-                // Persistent Horizontal Shortcut Strip (tight pills + pencil edit + [+ Pesan khusus])
-                if (state is! VoiceRecording) _buildShortcutStrip(),
 
                 // Persistent Bottom Composer (Text + Voice Recording)
                 Divider(height: 1, color: Colors.grey.shade200),
@@ -1123,101 +1162,191 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     );
   }
 
-  Widget _buildShortcutStrip() {
+  Widget _buildExpandableShortcutOverlay(double maxBodyHeight) {
+    final targetBodyHeight =
+        (_shortcutDragHeight ?? (_isShortcutExpanded ? maxBodyHeight : 0.0))
+            .clamp(0.0, maxBodyHeight);
+    final isOpen = targetBodyHeight > 2;
     final canAddMore = _shortcuts.length < VoiceChatStorage.maxShortcuts;
-    if (!canAddMore && _shortcuts.isEmpty) return const SizedBox.shrink();
 
-    final children = <Widget>[];
-    if (canAddMore) {
-      children.add(_buildAddShortcutPill());
-    }
-    for (var i = 0; i < _shortcuts.length; i++) {
-      if (children.isNotEmpty) {
-        children.add(const SizedBox(width: 6));
-      }
-      children.add(_buildShortcutPill(i, _shortcuts[i]));
-    }
-
-    return SizedBox(
-      height: 40,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.only(left: 16, right: 16, bottom: 6),
-        child: Row(children: children),
-      ),
-    );
-  }
-
-  Widget _buildShortcutPill(int index, String label) {
     return Container(
-      key: ValueKey('shortcut_pill_$index'),
       decoration: BoxDecoration(
-        color: const Color(0xFFF3F4F6),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.grey.shade300),
+        color: Colors.white,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+        border: Border(top: BorderSide(color: Colors.grey.shade200)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isOpen ? 0.08 : 0.03),
+            blurRadius: isOpen ? 14 : 6,
+            offset: const Offset(0, -3),
+          ),
+        ],
       ),
-      child: Row(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          InkWell(
-            onTap: _awaitingAiResponse ? null : () => _sendTextPrompt(label),
-            borderRadius: const BorderRadius.horizontal(left: Radius.circular(18)),
-            child: Padding(
-              padding: const EdgeInsets.only(left: 11, right: 4, top: 6, bottom: 6),
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: Colors.black87,
-                  fontWeight: FontWeight.w500,
+          GestureDetector(
+            key: const ValueKey('voice_shortcut_handle'),
+            behavior: HitTestBehavior.opaque,
+            onTap: _awaitingAiResponse
+                ? null
+                : () {
+                    setState(() {
+                      _isShortcutExpanded = !_isShortcutExpanded;
+                      _isDraggingShortcut = false;
+                      _shortcutDragHeight = null;
+                    });
+                  },
+            onVerticalDragStart: _awaitingAiResponse
+                ? null
+                : (_) {
+                    setState(() {
+                      _isDraggingShortcut = true;
+                      _shortcutDragHeight = _isShortcutExpanded ? maxBodyHeight : 0.0;
+                    });
+                  },
+            onVerticalDragUpdate: _awaitingAiResponse
+                ? null
+                : (details) {
+                    setState(() {
+                      final next = (_shortcutDragHeight ?? 0.0) - details.delta.dy;
+                      _shortcutDragHeight = next.clamp(0.0, maxBodyHeight);
+                    });
+                  },
+            onVerticalDragEnd: _awaitingAiResponse
+                ? null
+                : (details) {
+                    final height = _shortcutDragHeight ?? 0.0;
+                    final velocity = details.primaryVelocity ?? 0.0;
+                    final shouldExpand =
+                        velocity < -220 || (velocity <= 220 && height > maxBodyHeight * 0.38);
+                    setState(() {
+                      _isDraggingShortcut = false;
+                      _isShortcutExpanded = shouldExpand;
+                      _shortcutDragHeight = null;
+                    });
+                  },
+            child: SizedBox(
+              width: double.infinity,
+              height: 28,
+              child: Center(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 3.5,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade300,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      isOpen
+                          ? Icons.keyboard_arrow_down_rounded
+                          : Icons.keyboard_arrow_up_rounded,
+                      size: 16,
+                      color: Colors.grey.shade500,
+                    ),
+                  ],
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
               ),
             ),
           ),
-          InkWell(
-            key: ValueKey('shortcut_edit_$index'),
-            onTap: _awaitingAiResponse ? null : () => _showShortcutDialog(editIndex: index),
-            borderRadius: const BorderRadius.horizontal(right: Radius.circular(18)),
-            child: Padding(
-              padding: const EdgeInsets.only(left: 4, right: 9, top: 6, bottom: 6),
-              child: Icon(
-                Icons.edit_outlined,
-                size: 13.5,
-                color: Colors.grey.shade600,
-              ),
-            ),
+          AnimatedContainer(
+            duration: _isDraggingShortcut ? Duration.zero : const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            height: targetBodyHeight,
+            clipBehavior: Clip.hardEdge,
+            decoration: const BoxDecoration(),
+            child: targetBodyHeight <= 0
+                ? const SizedBox.shrink()
+                : SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(14, 2, 14, 10),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < _shortcuts.length; i++)
+                          _buildShortcutCard(i, _shortcuts[i]),
+                        if (canAddMore) _buildAddShortcutCard(),
+                      ],
+                    ),
+                  ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildAddShortcutPill() {
+  Widget _buildShortcutCard(int index, String label) {
+    return Container(
+      key: ValueKey('shortcut_card_$index'),
+      margin: const EdgeInsets.only(bottom: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF9FAFB),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: _awaitingAiResponse ? null : () => _sendTextPrompt(label),
+              borderRadius: const BorderRadius.horizontal(left: Radius.circular(12)),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: Colors.black87,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            key: ValueKey('shortcut_edit_$index'),
+            onPressed: _awaitingAiResponse ? null : () => _showShortcutDialog(editIndex: index),
+            icon: Icon(
+              Icons.edit_outlined,
+              size: 16,
+              color: Colors.grey.shade600,
+            ),
+            visualDensity: VisualDensity.compact,
+            tooltip: 'Edit Shortcut',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAddShortcutCard() {
     return InkWell(
       key: const ValueKey('voice_add_shortcut_button'),
       onTap: _awaitingAiResponse ? null : () => _showShortcutDialog(),
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: const Color(0xFFECFDF5),
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.45)),
         ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '+ Pesan khusus',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF047857),
-              ),
+        child: const Center(
+          child: Text(
+            '+ Pesan khusus',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF047857),
             ),
-          ],
+          ),
         ),
       ),
     );
