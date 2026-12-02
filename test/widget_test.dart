@@ -77,7 +77,14 @@ void main() {
     );
     expect(headerText.style?.color, Colors.white);
 
-    // Quick menu shortcuts in Home body: Kategori replaced with Patungan
+    // Quick menu shortcuts in Home body: "Menu" title + Patungan instead of Kategori
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('home_quick_menu_card')),
+        matching: find.text('Menu'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Kalkulator'), findsOneWidget);
     expect(find.text('Pengingat'), findsOneWidget);
     expect(find.text('Patungan'), findsOneWidget);
@@ -106,7 +113,6 @@ void main() {
     expect(find.text('Statistik'), findsOneWidget);
     expect(find.text('Notifikasi'), findsOneWidget);
     expect(find.text('Akun'), findsOneWidget);
-    expect(find.text('Menu'), findsNothing);
 
     // Test eye toggle in persistent header
     expect(find.byIcon(Icons.visibility_rounded), findsOneWidget);
