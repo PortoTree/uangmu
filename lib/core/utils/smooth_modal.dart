@@ -42,7 +42,9 @@ class SmoothModal {
             Align(
               alignment: Alignment.bottomCenter,
               child: Material(
-                color: Colors.transparent,
+                color: backgroundColor,
+                shape: shape,
+                clipBehavior: shape != null ? Clip.antiAlias : Clip.none,
                 child: SafeArea(
                   top: false,
                   child: SizedBox(

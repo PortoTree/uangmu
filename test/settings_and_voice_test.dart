@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:uangmu/core/utils/smooth_modal.dart';
 import 'package:uangmu/features/category/domain/models/category_model.dart';
 import 'package:uangmu/features/category/domain/repositories/category_repository.dart';
 import 'package:uangmu/features/settings/domain/repositories/settings_repository.dart';
@@ -176,5 +177,52 @@ void main() {
 
     expect(find.byKey(const ValueKey('voice_missing_key_notice')), findsNothing);
     expect(find.text('Ketuk untuk Mulai Bicara'), findsOneWidget);
+  });
+
+  testWidgets('SmoothModal.showSmoothBottomSheet applies backgroundColor and shape instead of staying transparent', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () {
+                SmoothModal.showSmoothBottomSheet(
+                  context: context,
+                  backgroundColor: Colors.white,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                  ),
+                  builder: (_) => const SizedBox(
+                    height: 160,
+                    child: Center(child: Text('Edit Transaksi')),
+                  ),
+                );
+              },
+              child: const Text('Open Modal'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Modal'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit Transaksi'), findsOneWidget);
+    final material = tester.widget<Material>(
+      find.ancestor(
+        of: find.text('Edit Transaksi'),
+        matching: find.byWidgetPredicate(
+          (w) => w is Material && w.color == Colors.white,
+        ),
+      ).first,
+    );
+    expect(material.color, Colors.white);
+    expect(
+      material.shape,
+      const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+    );
   });
 }
