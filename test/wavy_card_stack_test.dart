@@ -240,4 +240,52 @@ void main() {
 
     expect(activeIndex, 1);
   });
+
+  testWidgets('WavyCardStack keeps at least 3 cards visible at both top and bottom positions', (WidgetTester tester) async {
+    Future<List<Positioned>> pumpAtIndex(int index) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: WavyCardStack<String>(
+              items: sampleItems,
+              activeIndex: index,
+              itemBuilder: (context, item, idx, isActive, diff) => Text(item),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      return [0, 1, 2, 3]
+          .map((i) => tester.widget<Positioned>(find.byKey(ValueKey('wavy_card_$i'))))
+          .toList();
+    }
+
+    int countVisible(List<Positioned> cards) {
+      int visible = 0;
+      for (final pos in cards) {
+        final ignore = pos.child as IgnorePointer;
+        if (!ignore.ignoring) visible++;
+      }
+      return visible;
+    }
+
+    // At top position (index 0): at least 3 cards visible with distinct top offsets
+    final topCards = await pumpAtIndex(0);
+    expect(countVisible(topCards), greaterThanOrEqualTo(3));
+    final topY = topCards
+        .where((c) => !(c.child as IgnorePointer).ignoring)
+        .map((c) => c.top)
+        .toSet();
+    expect(topY.length, greaterThanOrEqualTo(3));
+
+    // At bottom position (index 3): STILL at least 3 cards visible (indices 1, 2, 3) with distinct top offsets
+    final bottomCards = await pumpAtIndex(3);
+    expect(countVisible(bottomCards), greaterThanOrEqualTo(3));
+    expect((bottomCards[1].child as IgnorePointer).ignoring, isFalse);
+    expect((bottomCards[2].child as IgnorePointer).ignoring, isFalse);
+    expect((bottomCards[3].child as IgnorePointer).ignoring, isFalse);
+    final bottomY = {bottomCards[1].top, bottomCards[2].top, bottomCards[3].top};
+    expect(bottomY.length, 3);
+  });
 }

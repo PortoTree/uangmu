@@ -89,7 +89,7 @@ void main() {
             ? find.byType(SingleChildScrollView).first
             : find.byType(SingleChildScrollView).first,
         matching: find.byWidgetPredicate(
-          (w) => w is Padding && w.padding is EdgeInsets && (w.padding as EdgeInsets).bottom >= 144.0,
+          (w) => w is Padding && w.padding is EdgeInsets && (w.padding as EdgeInsets).bottom >= 188.0,
         ),
       );
       expect(homeScroll, findsOneWidget);

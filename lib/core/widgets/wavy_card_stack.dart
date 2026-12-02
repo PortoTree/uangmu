@@ -257,6 +257,7 @@ class _WavyCardStackState<T> extends State<WavyCardStack<T>>
     required double clampedPos,
     required double overscroll,
     required double topSpace,
+    required double aboveLimit,
   }) {
     final double diff = index - _position;
     final double absDiff = diff.abs();
@@ -264,8 +265,8 @@ class _WavyCardStackState<T> extends State<WavyCardStack<T>>
 
     // Base vertical position along the roller
     double baseY;
-    if (diff < -1.0) {
-      baseY = topSpace - widget.stackSpacing;
+    if (diff < -aboveLimit) {
+      baseY = topSpace - aboveLimit * widget.stackSpacing;
     } else if (diff > 2.0) {
       baseY = topSpace + 2.0 * widget.stackSpacing;
     } else {
@@ -300,14 +301,14 @@ class _WavyCardStackState<T> extends State<WavyCardStack<T>>
     // Continuous fan tilt: negative when peeking above, 0 at center, positive below
     final double rotation = diff.clamp(-2.0, 2.0) * 0.012;
 
-    // Continuous smooth opacity fade at the far edges of the stack
+    // Continuous smooth opacity fade at the far edges of the stack while always keeping >=3 cards visible
     double opacity;
-    if (diff < -1.0) {
-      opacity = (0.92 * (1.0 - ((-diff - 1.0) / 0.75))).clamp(0.0, 0.92);
+    if (diff < -aboveLimit) {
+      opacity = (0.88 * (1.0 - ((-diff - aboveLimit) / 0.75))).clamp(0.0, 0.88);
     } else if (diff > 2.0) {
       opacity = (0.84 * (1.0 - ((diff - 2.0) / 0.75))).clamp(0.0, 0.84);
     } else {
-      opacity = (1.0 - absDiff * 0.08).clamp(0.82, 1.0);
+      opacity = (1.0 - absDiff * 0.08).clamp(0.78, 1.0);
     }
 
     final double depth = applyHover
@@ -340,10 +341,13 @@ class _WavyCardStackState<T> extends State<WavyCardStack<T>>
     final double clampedPos = _position.clamp(0.0, maxIdx);
     final double overscroll = _position - clampedPos;
 
-    // Top peek slot appears smoothly as user scrolls away from card 0
-    final double topSpace = clampedPos.clamp(0.0, 1.0) * widget.stackSpacing;
+    // Ensure at least min(3, count) cards are visible regardless of top/middle/bottom position
     final double remainingBelow = math.max(0.0, maxIdx - clampedPos);
-    final double bottomSpace = remainingBelow.clamp(0.0, 2.0) * widget.stackSpacing;
+    final double aboveLimit = math.max(1.0, 2.0 - remainingBelow.clamp(0.0, 2.0));
+    final double topSlots = math.min(clampedPos, aboveLimit);
+    final double bottomSlots = remainingBelow.clamp(0.0, 2.0);
+    final double topSpace = topSlots * widget.stackSpacing;
+    final double bottomSpace = bottomSlots * widget.stackSpacing;
     final double totalContainerHeight = topSpace + widget.cardHeight + bottomSpace;
 
     final states = List.generate(count, (index) {
@@ -353,6 +357,7 @@ class _WavyCardStackState<T> extends State<WavyCardStack<T>>
         clampedPos: clampedPos,
         overscroll: overscroll,
         topSpace: topSpace,
+        aboveLimit: aboveLimit,
       );
     });
 

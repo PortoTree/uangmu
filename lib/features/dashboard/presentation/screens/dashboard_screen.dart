@@ -344,7 +344,7 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final mediaPadding = MediaQuery.of(context).padding;
     final double statusBarTop = mediaPadding.top;
-    final double bottomPadding = 144.0 + mediaPadding.bottom;
+    final double bottomPadding = 188.0 + mediaPadding.bottom;
 
     return BlocBuilder<WalletBloc, WalletState>(
       builder: (context, walletState) {
