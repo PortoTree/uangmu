@@ -169,7 +169,7 @@ class AccountScreen extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  'Versi 1.0.9',
+                  'Versi 1.0.10',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,

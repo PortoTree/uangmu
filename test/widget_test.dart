@@ -4,6 +4,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:drift/native.dart';
 import 'package:uangmu/core/database/app_database.dart';
+import 'package:uangmu/features/category/presentation/screens/category_screen.dart';
+import 'package:uangmu/features/patungan/presentation/screens/patungan_screen.dart';
 import 'package:uangmu/features/wallet/data/repositories/wallet_repository_impl.dart';
 import 'package:uangmu/features/category/data/repositories/category_repository_impl.dart';
 import 'package:uangmu/features/transaction/data/repositories/transaction_repository_impl.dart';
@@ -30,7 +32,7 @@ class FakeAudioRecordingService implements AudioRecordingService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('Header total balance, quick menu, Notifikasi/Akun tabs, logo back-to-home, and floating AI work', (WidgetTester tester) async {
+  testWidgets('Home blue backdrop, transparent-to-solid header, Patungan quick menu, Statistik category icon, Notifikasi/Akun tabs work', (WidgetTester tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
     final db = AppDatabase(NativeDatabase.memory());
@@ -63,12 +65,41 @@ void main() {
     expect(find.byKey(const ValueKey('header_home_logo_button')), findsOneWidget);
     expect(find.text('Rp 0'), findsOneWidget);
 
-    // Quick menu shortcuts in Home body
+    // Home top header starts transparent with white balance text over blue backdrop
+    expect(find.byKey(const ValueKey('home_blue_backdrop')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home_quick_menu_card')), findsOneWidget);
+    final headerContainer = tester.widget<Container>(
+      find.byKey(const ValueKey('persistent_header_container')),
+    );
+    expect((headerContainer.decoration as BoxDecoration).color, Colors.transparent);
+    final headerText = tester.widget<Text>(
+      find.byKey(const ValueKey('header_total_balance_text')),
+    );
+    expect(headerText.style?.color, Colors.white);
+
+    // Quick menu shortcuts in Home body: Kategori replaced with Patungan
     expect(find.text('Kalkulator'), findsOneWidget);
     expect(find.text('Pengingat'), findsOneWidget);
-    expect(find.text('Kategori'), findsOneWidget);
+    expect(find.text('Patungan'), findsOneWidget);
     expect(find.text('Investasi'), findsOneWidget);
+    expect(find.text('Kategori'), findsNothing);
     expect(find.text('Belum Ada Dompet'), findsOneWidget);
+
+    // Tap Patungan shortcut -> opens PatunganScreen and splits bill accurately
+    await tester.tap(find.text('Patungan'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PatunganScreen), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('patungan_bill_input')), '200000');
+    await tester.pumpAndSettle();
+    expect(find.text('Rp 100.000'), findsWidgets);
+    await tester.ensureVisible(find.byKey(const ValueKey('patungan_add_member_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('patungan_add_member_button')));
+    await tester.tap(find.byKey(const ValueKey('patungan_add_member_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Rp 50.000'), findsWidgets);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     // Bottom navigation tabs: Home, Statistik, (+), Notifikasi, Akun
     expect(find.text('Home'), findsOneWidget);
@@ -92,6 +123,17 @@ void main() {
     expect(find.text('Rp 0'), findsOneWidget);
     expect(find.byIcon(Icons.visibility_rounded), findsOneWidget);
 
+    // Switch to Statistik tab -> circular category icon button on right of title opens CategoryScreen
+    await tester.tap(find.text('Statistik'));
+    await tester.pumpAndSettle();
+    expect(find.text('Statistik & Analisis'), findsOneWidget);
+    expect(find.byKey(const ValueKey('stats_category_button')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('stats_category_button')));
+    await tester.pumpAndSettle();
+    expect(find.byType(CategoryScreen), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+    await tester.pumpAndSettle();
+
     // Switch to Notifikasi tab -> persistent header stays, Pemberitahuan shows
     await tester.tap(find.text('Notifikasi'));
     await tester.pumpAndSettle();
@@ -110,7 +152,7 @@ void main() {
     // Tap header logo -> triggers back to Home
     await tester.tap(find.byKey(const ValueKey('header_home_logo_button')));
     await tester.pumpAndSettle();
-    expect(find.text('Kalkulator'), findsOneWidget);
+    expect(find.text('Patungan'), findsOneWidget);
     expect(find.text('Belum Ada Dompet'), findsOneWidget);
 
     // Verify draggable floating AI assistant button starts bottom-right and moves freely on drag

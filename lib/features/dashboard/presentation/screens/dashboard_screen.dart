@@ -4,8 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/smooth_modal.dart';
 import '../../../calculator/presentation/screens/calculator_screen.dart';
-import '../../../category/presentation/screens/category_screen.dart';
 import '../../../investment/presentation/screens/investment_screen.dart';
+import '../../../patungan/presentation/screens/patungan_screen.dart';
 import '../../../reminder/presentation/screens/reminder_screen.dart';
 import '../../../settings/domain/repositories/settings_repository.dart';
 import '../../../wallet/presentation/bloc/wallet_bloc.dart';
@@ -55,10 +55,10 @@ class DashboardScreen extends StatelessWidget {
       screenBuilder: (_) => const ReminderScreen(),
     ),
     _QuickShortcutItem(
-      icon: Icons.category_rounded,
+      icon: Icons.groups_rounded,
       color: const Color(0xFF6366F1),
-      label: 'Kategori',
-      screenBuilder: (_) => const CategoryScreen(),
+      label: 'Patungan',
+      screenBuilder: (_) => const PatunganScreen(),
     ),
     _QuickShortcutItem(
       icon: Icons.trending_up_rounded,
@@ -82,17 +82,24 @@ class DashboardScreen extends StatelessWidget {
 
   Widget _buildQuickMenuBar(BuildContext context) {
     return Container(
+      key: const ValueKey('home_quick_menu_card'),
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
+        border: Border.all(color: Colors.white, width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 16,
-            offset: const Offset(0, 5),
+            color: const Color(0xFF0F172A).withValues(alpha: 0.14),
+            blurRadius: 24,
+            spreadRadius: 1,
+            offset: const Offset(0, 10),
+          ),
+          BoxShadow(
+            color: AppColors.primaryDark.withValues(alpha: 0.10),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -153,27 +160,56 @@ class DashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final double topInset = MediaQuery.of(context).padding.top + kToolbarHeight;
+
     return BlocBuilder<WalletBloc, WalletState>(
       builder: (context, walletState) {
         return SingleChildScrollView(
           controller: scrollController,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          padding: EdgeInsets.zero,
+          child: Stack(
             children: [
-              // Quick Menu Section (Kalkulator, Pengingat, Kategori, Investasi)
-              _buildQuickMenuBar(context),
-
-              const SizedBox(height: 18),
-
-              // WALLETS Section (Interactive Stacked Wavy Cards)
-              WavyStackedWalletsWidget(
-                wallets: walletState.wallets,
-                isBalanceHidden: isBalanceHidden,
-                onAddWallet: () => _showAddWalletSheet(context),
+              // Full-width theme blue backdrop behind header + overlapping upper quick menu
+              Positioned(
+                key: const ValueKey('home_blue_backdrop'),
+                top: 0,
+                left: 0,
+                right: 0,
+                height: topInset + 72,
+                child: Container(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [AppColors.primary, AppColors.primaryDark],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.vertical(
+                      bottom: Radius.circular(30),
+                    ),
+                  ),
+                ),
               ),
 
-              const SizedBox(height: 100), // Space for bottom navigation dock
+              // Foreground Home content
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, topInset + 10, 20, 100),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Elevated Quick Menu Section (Kalkulator, Pengingat, Patungan, Investasi)
+                    _buildQuickMenuBar(context),
+
+                    const SizedBox(height: 20),
+
+                    // WALLETS Section (Interactive Stacked Wavy Cards)
+                    WavyStackedWalletsWidget(
+                      wallets: walletState.wallets,
+                      isBalanceHidden: isBalanceHidden,
+                      onAddWallet: () => _showAddWalletSheet(context),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         );

@@ -10,6 +10,7 @@ import '../../../transaction/presentation/bloc/transaction_event.dart';
 import '../../../transaction/presentation/bloc/transaction_state.dart';
 import '../../../transaction/domain/models/transaction_model.dart';
 import '../../../transaction/presentation/widgets/transaction_list_item.dart';
+import '../../../category/presentation/screens/category_screen.dart';
 
 class MiniSparklinePainter extends CustomPainter {
   final Color color;
@@ -327,6 +328,29 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
+  Widget _buildCategoryCircleButton(BuildContext context) {
+    return Material(
+      color: const Color(0xFF6366F1).withValues(alpha: 0.12),
+      shape: const CircleBorder(),
+      child: IconButton(
+        key: const ValueKey('stats_category_button'),
+        onPressed: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const CategoryScreen()),
+          );
+        },
+        icon: const Icon(
+          Icons.category_rounded,
+          color: Color(0xFF6366F1),
+          size: 20,
+        ),
+        tooltip: 'Kategori',
+        constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+        padding: EdgeInsets.zero,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -344,6 +368,12 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 ),
               ),
               centerTitle: true,
+              actions: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 16),
+                  child: _buildCategoryCircleButton(context),
+                ),
+              ],
             )
           : null,
       body: BlocBuilder<TransactionBloc, TransactionState>(
@@ -372,16 +402,22 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (!widget.showAppBar)
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
-                    child: Text(
-                      'Statistik & Analisis',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 20,
-                        letterSpacing: -0.3,
-                      ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Statistik & Analisis',
+                          style: TextStyle(
+                            color: AppColors.textPrimary,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 20,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                        _buildCategoryCircleButton(context),
+                      ],
                     ),
                   ),
                 const SizedBox(height: 10),
