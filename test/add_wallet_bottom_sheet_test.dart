@@ -209,4 +209,70 @@ void main() {
 
     repo.dispose();
   });
+
+  testWidgets('Bank and E-Wallet brand dropdown consistently opens inside modal bottom sheet across repeated toggles', (WidgetTester tester) async {
+    final repo = FakeWalletRepository();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider(
+          create: (_) => WalletBloc(walletRepository: repo),
+          child: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () {
+                  showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: Colors.transparent,
+                    builder: (_) => BlocProvider.value(
+                      value: context.read<WalletBloc>(),
+                      child: const AddWalletBottomSheet(),
+                    ),
+                  );
+                },
+                child: const Text('Open Sheet'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Sheet'));
+    await tester.pumpAndSettle();
+
+    // Bank -> open -> verify BCA visible
+    await tester.tap(find.text('Bank'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pilih Bank'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('brand_dropdown_list_bank')), findsOneWidget);
+    expect(find.text('BCA'), findsOneWidget);
+
+    // Switch to E-Wallet while open -> reset cleanly and open E-Wallet list
+    await tester.tap(find.text('E-Wallet'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pilih E-Wallet'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('brand_dropdown_list_ewallet')), findsOneWidget);
+    expect(find.text('GoPay'), findsOneWidget);
+
+    // Toggle closed then re-open -> still appears reliably
+    await tester.tap(find.byKey(const ValueKey('brand_picker_trigger_ewallet')));
+    await tester.pumpAndSettle();
+    expect(find.text('GoPay'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('brand_picker_trigger_ewallet')));
+    await tester.pumpAndSettle();
+    expect(find.text('DANA'), findsOneWidget);
+
+    // Switch back to Bank and pick Mandiri
+    await tester.tap(find.text('Bank'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('brand_picker_trigger_bank')));
+    await tester.pumpAndSettle();
+    expect(find.text('BCA'), findsOneWidget);
+
+    repo.dispose();
+  });
 }
