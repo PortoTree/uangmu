@@ -1,15 +1,20 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uangmu/core/theme/app_colors.dart';
+import 'package:uangmu/core/utils/currency_formatter.dart';
 import 'package:uangmu/core/utils/smooth_modal.dart';
-import 'package:uangmu/features/dashboard/presentation/screens/dashboard_screen.dart';
+import 'package:uangmu/features/account/presentation/screens/account_screen.dart';
 import 'package:uangmu/features/analytics/presentation/screens/statistics_screen.dart';
-import 'package:uangmu/features/menu/presentation/screens/menu_screen.dart';
+import 'package:uangmu/features/dashboard/presentation/screens/dashboard_screen.dart';
+import 'package:uangmu/features/notification/presentation/screens/notification_screen.dart';
 import 'package:uangmu/features/settings/domain/repositories/settings_repository.dart';
-import 'package:uangmu/features/settings/presentation/screens/settings_screen.dart';
 import 'package:uangmu/features/transaction/presentation/widgets/add_transaction_bottom_sheet.dart';
 import 'package:uangmu/features/voice/presentation/widgets/voice_assistant_bottom_sheet.dart';
+import 'package:uangmu/features/wallet/presentation/bloc/wallet_bloc.dart';
+import 'package:uangmu/features/wallet/presentation/bloc/wallet_state.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   final SettingsRepository settingsRepository;
@@ -24,8 +29,54 @@ class MainNavigationScreen extends StatefulWidget {
 }
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
+  final ScrollController _dashboardScrollController = ScrollController();
   int _currentIndex = 0;
+  bool _isBalanceHidden = false;
   Offset? _assistantOffset;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBalanceVisibility();
+  }
+
+  @override
+  void dispose() {
+    _dashboardScrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadBalanceVisibility() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) {
+      setState(() {
+        _isBalanceHidden = prefs.getBool('is_balance_hidden') ?? false;
+      });
+    }
+  }
+
+  Future<void> _toggleBalanceVisibility() async {
+    HapticFeedback.lightImpact();
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      _isBalanceHidden = !_isBalanceHidden;
+    });
+    await prefs.setBool('is_balance_hidden', _isBalanceHidden);
+  }
+
+  void _navigateToHome() {
+    HapticFeedback.lightImpact();
+    if (_currentIndex != 0) {
+      setState(() => _currentIndex = 0);
+    }
+    if (_dashboardScrollController.hasClients && _dashboardScrollController.offset > 0) {
+      _dashboardScrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
 
   void _openAddTransactionManual() {
     HapticFeedback.mediumImpact();
@@ -84,6 +135,58 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                 color: isSelected ? AppColors.primary : AppColors.textMuted,
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAccountNavItem() {
+    final isSelected = _currentIndex == 4;
+    return Expanded(
+      child: GestureDetector(
+        key: const ValueKey('nav_account_tab'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.lightImpact();
+          setState(() => _currentIndex = 4);
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isSelected
+                    ? AppColors.primary.withValues(alpha: 0.14)
+                    : AppColors.surfaceVariant,
+                border: Border.all(
+                  color: isSelected ? AppColors.primary : AppColors.textMuted,
+                  width: isSelected ? 2.0 : 1.5,
+                ),
+              ),
+              child: Icon(
+                Icons.person_rounded,
+                size: 15,
+                color: isSelected ? AppColors.primary : AppColors.textMuted,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Akun',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                color: isSelected ? AppColors.primary : AppColors.textMuted,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ],
         ),
@@ -132,7 +235,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              // Subtle shadow halo under the round character badge without clipping the bubble
               Positioned(
                 right: 3,
                 bottom: 3,
@@ -171,15 +273,81 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       DashboardScreen(
         settingsRepository: widget.settingsRepository,
         onNavigateToStats: () => setState(() => _currentIndex = 1),
+        isBalanceHidden: _isBalanceHidden,
+        scrollController: _dashboardScrollController,
       ),
-      const StatisticsScreen(),
+      const StatisticsScreen(showAppBar: false),
       const SizedBox(), // Placeholder for Center (+)
-      const MenuScreen(),
-      SettingsScreen(settingsRepository: widget.settingsRepository),
+      const NotificationScreen(showAppBar: false),
+      AccountScreen(
+        settingsRepository: widget.settingsRepository,
+        showAppBar: false,
+      ),
     ];
 
     return Scaffold(
       backgroundColor: AppColors.background,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        titleSpacing: 20,
+        title: BlocBuilder<WalletBloc, WalletState>(
+          builder: (context, walletState) {
+            return Row(
+              children: [
+                GestureDetector(
+                  key: const ValueKey('header_home_logo_button'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _navigateToHome,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.asset(
+                      'assets/images/app_icon.png',
+                      width: 34,
+                      height: 34,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      _isBalanceHidden
+                          ? 'Rp ••••••••'
+                          : CurrencyFormatter.format(walletState.totalBalance),
+                      key: const ValueKey('header_total_balance_text'),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 20,
+                        letterSpacing: -0.5,
+                        color: AppColors.textPrimary,
+                      ),
+                      maxLines: 1,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  key: const ValueKey('header_balance_visibility_button'),
+                  onPressed: _toggleBalanceVisibility,
+                  icon: Icon(
+                    _isBalanceHidden
+                        ? Icons.visibility_off_rounded
+                        : Icons.visibility_rounded,
+                    color: AppColors.textSecondary,
+                    size: 22,
+                  ),
+                  tooltip: _isBalanceHidden ? 'Tampilkan Saldo' : 'Sembunyikan Saldo',
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            );
+          },
+        ),
+      ),
       body: LayoutBuilder(
         builder: (context, constraints) {
           return Stack(
@@ -256,20 +424,15 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                         ),
                       ),
 
-                      // Tab 3: Menu
+                      // Tab 3: Notifikasi
                       _buildNavItem(
                         index: 3,
-                        icon: Icons.grid_view_outlined,
-                        activeIcon: Icons.grid_view_rounded,
-                        label: 'Menu',
+                        icon: Icons.notifications_outlined,
+                        activeIcon: Icons.notifications_rounded,
+                        label: 'Notifikasi',
                       ),
-                      // Tab 4: Pengaturan
-                      _buildNavItem(
-                        index: 4,
-                        icon: Icons.settings_outlined,
-                        activeIcon: Icons.settings_rounded,
-                        label: 'Pengaturan',
-                      ),
+                      // Tab 4: Akun
+                      _buildAccountNavItem(),
                     ],
                   ),
                 ),

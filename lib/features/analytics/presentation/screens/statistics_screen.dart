@@ -57,7 +57,12 @@ class MiniSparklinePainter extends CustomPainter {
 }
 
 class StatisticsScreen extends StatefulWidget {
-  const StatisticsScreen({super.key});
+  final bool showAppBar;
+
+  const StatisticsScreen({
+    super.key,
+    this.showAppBar = true,
+  });
 
   @override
   State<StatisticsScreen> createState() => _StatisticsScreenState();
@@ -326,19 +331,21 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: const Text(
-          'Statistik & Analisis',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.bold,
-            fontSize: 20,
-          ),
-        ),
-        centerTitle: true,
-      ),
+      appBar: widget.showAppBar
+          ? AppBar(
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              title: const Text(
+                'Statistik & Analisis',
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 20,
+                ),
+              ),
+              centerTitle: true,
+            )
+          : null,
       body: BlocBuilder<TransactionBloc, TransactionState>(
         builder: (context, txState) {
           final allTransactions = txState.transactions;
@@ -364,6 +371,19 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (!widget.showAppBar)
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
+                    child: Text(
+                      'Statistik & Analisis',
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 20,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 10),
 
                 // Donut Chart & Insight Card Section

@@ -1,56 +1,72 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/smooth_modal.dart';
+import '../../../calculator/presentation/screens/calculator_screen.dart';
+import '../../../category/presentation/screens/category_screen.dart';
+import '../../../investment/presentation/screens/investment_screen.dart';
+import '../../../reminder/presentation/screens/reminder_screen.dart';
+import '../../../settings/domain/repositories/settings_repository.dart';
 import '../../../wallet/presentation/bloc/wallet_bloc.dart';
 import '../../../wallet/presentation/bloc/wallet_state.dart';
 import '../../../wallet/presentation/widgets/add_wallet_bottom_sheet.dart';
 import '../../../wallet/presentation/widgets/wavy_stacked_wallets_widget.dart';
-import '../../../settings/domain/repositories/settings_repository.dart';
-import '../../../voice/presentation/widgets/voice_assistant_bottom_sheet.dart';
-import '../../../notification/presentation/screens/notification_screen.dart';
 
-class DashboardScreen extends StatefulWidget {
+class _QuickShortcutItem {
+  final IconData icon;
+  final Color color;
+  final String label;
+  final WidgetBuilder screenBuilder;
+
+  const _QuickShortcutItem({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.screenBuilder,
+  });
+}
+
+class DashboardScreen extends StatelessWidget {
   final SettingsRepository? settingsRepository;
   final VoidCallback? onNavigateToStats;
+  final bool isBalanceHidden;
+  final ScrollController? scrollController;
 
   const DashboardScreen({
     super.key,
     this.settingsRepository,
     this.onNavigateToStats,
+    this.isBalanceHidden = false,
+    this.scrollController,
   });
 
-  @override
-  State<DashboardScreen> createState() => _DashboardScreenState();
-}
-
-class _DashboardScreenState extends State<DashboardScreen> {
-  bool _isBalanceHidden = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadBalanceVisibility();
-  }
-
-  Future<void> _loadBalanceVisibility() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (mounted) {
-      setState(() {
-        _isBalanceHidden = prefs.getBool('is_balance_hidden') ?? false;
-      });
-    }
-  }
-
-  Future<void> _toggleBalanceVisibility() async {
-    final prefs = await SharedPreferences.getInstance();
-    setState(() {
-      _isBalanceHidden = !_isBalanceHidden;
-    });
-    await prefs.setBool('is_balance_hidden', _isBalanceHidden);
-  }
+  static final List<_QuickShortcutItem> _quickShortcuts = [
+    _QuickShortcutItem(
+      icon: Icons.calculate_rounded,
+      color: AppColors.primary,
+      label: 'Kalkulator',
+      screenBuilder: (_) => const CalculatorScreen(),
+    ),
+    _QuickShortcutItem(
+      icon: Icons.alarm_rounded,
+      color: const Color(0xFFF59E0B),
+      label: 'Pengingat',
+      screenBuilder: (_) => const ReminderScreen(),
+    ),
+    _QuickShortcutItem(
+      icon: Icons.category_rounded,
+      color: const Color(0xFF6366F1),
+      label: 'Kategori',
+      screenBuilder: (_) => const CategoryScreen(),
+    ),
+    _QuickShortcutItem(
+      icon: Icons.trending_up_rounded,
+      color: const Color(0xFF10B981),
+      label: 'Investasi',
+      screenBuilder: (_) => const InvestmentScreen(),
+    ),
+  ];
 
   void _showAddWalletSheet(BuildContext context) {
     SmoothModal.showSmoothBottomSheet(
@@ -64,192 +80,104 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  void _showVoiceAssistantSheet(BuildContext context) {
-    final repo = widget.settingsRepository ?? context.read<SettingsRepository>();
-    SmoothModal.showSmoothBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+  Widget _buildQuickMenuBar(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 16,
+            offset: const Offset(0, 5),
+          ),
+        ],
       ),
-      builder: (_) => VoiceAssistantBottomSheet(settingsRepository: repo),
+      child: Row(
+        children: [
+          for (final item in _quickShortcuts)
+            Expanded(
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () {
+                    HapticFeedback.lightImpact();
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: item.screenBuilder),
+                    );
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: item.color.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Icon(
+                            item.icon,
+                            color: item.color,
+                            size: 24,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          item.label,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        titleSpacing: 20,
-        title: Row(
-          children: [
-            GestureDetector(
-              onTap: () => _showVoiceAssistantSheet(context),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.asset(
-                  'assets/images/app_icon.png',
-                  width: 36,
-                  height: 36,
-                  fit: BoxFit.cover,
-                ),
+    return BlocBuilder<WalletBloc, WalletState>(
+      builder: (context, walletState) {
+        return SingleChildScrollView(
+          controller: scrollController,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Quick Menu Section (Kalkulator, Pengingat, Kategori, Investasi)
+              _buildQuickMenuBar(context),
+
+              const SizedBox(height: 18),
+
+              // WALLETS Section (Interactive Stacked Wavy Cards)
+              WavyStackedWalletsWidget(
+                wallets: walletState.wallets,
+                isBalanceHidden: isBalanceHidden,
+                onAddWallet: () => _showAddWalletSheet(context),
               ),
-            ),
-            const SizedBox(width: 12),
-            const Text(
-              '+UangMu',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 22,
-                letterSpacing: -0.5,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const NotificationScreen()),
-              );
-            },
-            icon: const Icon(
-              Icons.notifications_none_rounded,
-              color: AppColors.textPrimary,
-              size: 26,
-            ),
-            tooltip: 'Notifikasi',
+
+              const SizedBox(height: 100), // Space for bottom navigation dock
+            ],
           ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: BlocBuilder<WalletBloc, WalletState>(
-        builder: (context, walletState) {
-          return SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Total Saldo Section
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(22),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(26),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.03),
-                        blurRadius: 16,
-                        offset: const Offset(0, 5),
-                      ),
-                    ],
-                    border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Total Saldo Keseluruhan',
-                            style: TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: AppColors.successLight,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.check_circle_rounded, color: AppColors.success, size: 12),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '${walletState.wallets.length} Dompet',
-                                  style: const TextStyle(
-                                    color: AppColors.success,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _isBalanceHidden
-                                  ? 'Rp ••••••••'
-                                  : CurrencyFormatter.format(walletState.totalBalance),
-                              style: const TextStyle(
-                                fontSize: 34,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -1,
-                                color: AppColors.textPrimary,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: _toggleBalanceVisibility,
-                            icon: Icon(
-                              _isBalanceHidden
-                                  ? Icons.visibility_off_rounded
-                                  : Icons.visibility_rounded,
-                              color: AppColors.textSecondary,
-                              size: 24,
-                            ),
-                            tooltip: _isBalanceHidden ? 'Tampilkan Saldo' : 'Sembunyikan Saldo',
-                            splashRadius: 20,
-                          ),
-                        ],
-                      ),
-                      if (walletState.defaultWallet != null) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          'Dompet Utama: ${walletState.defaultWallet!.name}',
-                          style: const TextStyle(
-                            color: AppColors.primaryDark,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 16),
-
-                // WALLETS Section (Interactive Stacked Wavy Cards)
-                WavyStackedWalletsWidget(
-                  wallets: walletState.wallets,
-                  isBalanceHidden: _isBalanceHidden,
-                  onAddWallet: () => _showAddWalletSheet(context),
-                ),
-
-                const SizedBox(height: 100), // Space for bottom navigation dock
-              ],
-            ),
-          );
-        },
-      ),
+        );
+      },
     );
   }
 }

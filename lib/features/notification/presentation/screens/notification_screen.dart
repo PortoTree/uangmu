@@ -18,7 +18,12 @@ class NotificationItem {
 }
 
 class NotificationScreen extends StatelessWidget {
-  const NotificationScreen({super.key});
+  final bool showAppBar;
+
+  const NotificationScreen({
+    super.key,
+    this.showAppBar = true,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -46,25 +51,40 @@ class NotificationScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: const Text(
-          'Pemberitahuan',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.bold,
-            fontSize: 20,
-          ),
-        ),
-        centerTitle: true,
-      ),
+      appBar: showAppBar
+          ? AppBar(
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              title: const Text(
+                'Pemberitahuan',
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 20,
+                ),
+              ),
+              centerTitle: true,
+            )
+          : null,
       body: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        itemCount: notifications.length,
-        separatorBuilder: (context, index) => const SizedBox(height: 12),
+        padding: EdgeInsets.fromLTRB(20, showAppBar ? 12 : 8, 20, 100),
+        itemCount: showAppBar ? notifications.length : notifications.length + 1,
+        separatorBuilder: (context, index) => SizedBox(
+          height: (!showAppBar && index == 0) ? 14 : 12,
+        ),
         itemBuilder: (context, index) {
-          final item = notifications[index];
+          if (!showAppBar && index == 0) {
+            return const Text(
+              'Pemberitahuan',
+              style: TextStyle(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w800,
+                fontSize: 20,
+                letterSpacing: -0.3,
+              ),
+            );
+          }
+          final item = notifications[showAppBar ? index : index - 1];
           return Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
