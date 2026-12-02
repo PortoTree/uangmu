@@ -62,22 +62,19 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      // Home header is transparent with only logo (no total balance or eye icon inside header on Home)
+      // Home hides the top header bar so Hero content starts directly at the top
       expect(find.text('+UangMu'), findsNothing);
-      expect(find.byKey(const ValueKey('header_home_logo_button')), findsOneWidget);
+      expect(find.byKey(const ValueKey('persistent_header_container')), findsNothing);
+      expect(find.byKey(const ValueKey('header_home_logo_button')), findsNothing);
       expect(find.byKey(const ValueKey('header_total_balance_text')), findsNothing);
       expect(find.byKey(const ValueKey('header_balance_visibility_button')), findsNothing);
-
-      final homeHeaderContainer = tester.widget<Container>(
-        find.byKey(const ValueKey('persistent_header_container')),
-      );
-      expect((homeHeaderContainer.decoration as BoxDecoration).color, Colors.transparent);
 
       // Total balance + eye icon live inside Hero section on Home above Dompet Utama & Saldo Lainnya cards
       final heroBalance = find.byKey(const ValueKey('home_hero_total_balance'));
       final primaryCard = find.byKey(const ValueKey('primary_wallet_balance_card'));
       final otherCard = find.byKey(const ValueKey('other_wallets_balance_card'));
       expect(heroBalance, findsOneWidget);
+      expect(tester.getTopLeft(heroBalance).dy, lessThan(24));
       expect(primaryCard, findsOneWidget);
       expect(otherCard, findsOneWidget);
       expect(tester.getTopLeft(heroBalance).dy, lessThan(tester.getTopLeft(primaryCard).dy));
@@ -134,16 +131,11 @@ void main() {
         findsOneWidget,
       );
 
-      // Scroll Home down -> Home header remains transparent
+      // Scroll Home down -> header stays hidden and tapping Home tab resets nicely
       await tester.drag(find.byKey(const ValueKey('home_quick_menu_card')), const Offset(0, -180));
       await tester.pumpAndSettle();
-      final scrolledHomeHeader = tester.widget<Container>(
-        find.byKey(const ValueKey('persistent_header_container')),
-      );
-      expect((scrolledHomeHeader.decoration as BoxDecoration).color, Colors.transparent);
-
-      // Scroll back to top of Home
-      await tester.tap(find.byKey(const ValueKey('header_home_logo_button')));
+      expect(find.byKey(const ValueKey('persistent_header_container')), findsNothing);
+      await tester.drag(find.byKey(const ValueKey('home_quick_menu_card')), const Offset(0, 180));
       await tester.pumpAndSettle();
 
       // Test eye toggle inside Home Hero hides Hero, Dompet Utama & Saldo Lainnya

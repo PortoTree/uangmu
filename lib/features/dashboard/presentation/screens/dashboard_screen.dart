@@ -343,7 +343,7 @@ class DashboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mediaPadding = MediaQuery.of(context).padding;
-    final double topInset = mediaPadding.top + kToolbarHeight;
+    final double statusBarTop = mediaPadding.top;
     final double bottomPadding = 144.0 + mediaPadding.bottom;
 
     return BlocBuilder<WalletBloc, WalletState>(
@@ -353,13 +353,13 @@ class DashboardScreen extends StatelessWidget {
           padding: EdgeInsets.zero,
           child: Stack(
             children: [
-              // Full-width theme blue backdrop behind header, total balance, summary cards & upper quick menu
+              // Full-width theme blue backdrop behind total balance, summary cards & upper quick menu
               Positioned(
                 key: const ValueKey('home_blue_backdrop'),
                 top: 0,
                 left: 0,
                 right: 0,
-                height: topInset + 256,
+                height: statusBarTop + 264,
                 child: Container(
                   decoration: const BoxDecoration(
                     gradient: LinearGradient(
@@ -374,9 +374,9 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ),
 
-              // Foreground Home content
+              // Foreground Home content anchored directly below status bar
               Padding(
-                padding: EdgeInsets.fromLTRB(20, topInset + 6, 20, bottomPadding),
+                padding: EdgeInsets.fromLTRB(20, statusBarTop + 14, 20, bottomPadding),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
