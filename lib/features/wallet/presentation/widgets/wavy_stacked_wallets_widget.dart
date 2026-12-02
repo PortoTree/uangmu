@@ -54,148 +54,56 @@ class _WavyStackedWalletsWidgetState extends State<WavyStackedWalletsWidget> {
     }
   }
 
-  Widget _buildCardContent(WalletModel wallet, bool isActive, int diff) {
-    if (isActive) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            children: [
-              if (wallet.isSavings) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                  margin: const EdgeInsets.only(right: 8),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.25),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.savings_rounded, color: Colors.white, size: 12),
-                      SizedBox(width: 4),
-                      Text(
-                        'Tabungan',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              Text(
-                wallet.name,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
-              ),
-            ],
-          ),
-          if (wallet.isSavings && (wallet.targetAmount ?? 0) > 0) ...[
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildTitleWithBadge(WalletModel wallet, {double fontSize = 16}) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (wallet.isSavings) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            margin: const EdgeInsets.only(right: 6),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.25),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
+                Icon(Icons.savings_rounded, color: Colors.white, size: 11),
+                SizedBox(width: 3),
                 Text(
-                  widget.isBalanceHidden
-                      ? 'Target: Rp •••••••• • ${(wallet.savingsProgress * 100).toStringAsFixed(0)}%'
-                      : 'Target: ${CurrencyFormatter.format(wallet.targetAmount!)} • ${(wallet.savingsProgress * 100).toStringAsFixed(0)}%',
+                  'Tabungan',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.9),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: wallet.savingsProgress.clamp(0.0, 1.0),
-                    backgroundColor: Colors.white.withValues(alpha: 0.25),
-                    valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
-                    minHeight: 5,
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
               ],
             ),
-          ],
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                wallet.isSavings ? 'Total Tabungan' : 'Saldo Dompet',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.75),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                widget.isBalanceHidden
-                    ? 'Rp ••••••••'
-                    : CurrencyFormatter.format(wallet.balance),
-                style: const TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                  letterSpacing: -0.5,
-                ),
-              ),
-            ],
           ),
         ],
-      );
-    }
+        Flexible(
+          child: Text(
+            wallet.name,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: fontSize,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
-    // Inactive Card:
-    // If diff > 0 (card is peeking below the active card), put row at the bottom
-    // If diff < 0 (card is peeking above the active card), put row at the top
-    final infoRow = Row(
+  Widget _buildCompactInfoRow(WalletModel wallet) {
+    return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Row(
-          children: [
-            if (wallet.isSavings) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                margin: const EdgeInsets.only(right: 6),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.25),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.savings_rounded, color: Colors.white, size: 11),
-                    SizedBox(width: 3),
-                    Text(
-                      'Tabungan',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            Text(
-              wallet.name,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 15,
-              ),
-            ),
-          ],
-        ),
+        Expanded(child: _buildTitleWithBadge(wallet, fontSize: 15)),
+        const SizedBox(width: 8),
         Text(
           widget.isBalanceHidden
               ? 'Rp ••••••••'
@@ -208,22 +116,100 @@ class _WavyStackedWalletsWidgetState extends State<WavyStackedWalletsWidget> {
         ),
       ],
     );
+  }
 
-    if (diff > 0) {
-      return Column(
-        children: [
-          const Spacer(),
-          infoRow,
-        ],
-      );
-    } else {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          infoRow,
-        ],
-      );
-    }
+  Widget _buildCardContent(WalletModel wallet, double diff) {
+    final double activeOpacity = (1.0 - diff.abs() * 1.8).clamp(0.0, 1.0);
+    final double topPeekOpacity =
+        diff < -0.15 ? ((-diff - 0.15) / 0.5).clamp(0.0, 1.0) : 0.0;
+    final double bottomPeekOpacity =
+        diff > 0.15 ? ((diff - 0.15) / 0.5).clamp(0.0, 1.0) : 0.0;
+
+    return Stack(
+      children: [
+        if (activeOpacity > 0.01)
+          Positioned.fill(
+            child: Opacity(
+              opacity: activeOpacity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _buildTitleWithBadge(wallet, fontSize: 16),
+                  if (wallet.isSavings && (wallet.targetAmount ?? 0) > 0) ...[
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.isBalanceHidden
+                              ? 'Target: Rp •••••••• • ${(wallet.savingsProgress * 100).toStringAsFixed(0)}%'
+                              : 'Target: ${CurrencyFormatter.format(wallet.targetAmount!)} • ${(wallet.savingsProgress * 100).toStringAsFixed(0)}%',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.9),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: wallet.savingsProgress.clamp(0.0, 1.0),
+                            backgroundColor: Colors.white.withValues(alpha: 0.25),
+                            valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+                            minHeight: 5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        wallet.isSavings ? 'Total Tabungan' : 'Saldo Dompet',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.75),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        widget.isBalanceHidden
+                            ? 'Rp ••••••••'
+                            : CurrencyFormatter.format(wallet.balance),
+                        style: const TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (topPeekOpacity > 0.01)
+          Align(
+            alignment: Alignment.topCenter,
+            child: Opacity(
+              opacity: topPeekOpacity,
+              child: _buildCompactInfoRow(wallet),
+            ),
+          ),
+        if (bottomPeekOpacity > 0.01)
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Opacity(
+              opacity: bottomPeekOpacity,
+              child: _buildCompactInfoRow(wallet),
+            ),
+          ),
+      ],
+    );
   }
 
   @override
@@ -300,14 +286,14 @@ class _WavyStackedWalletsWidgetState extends State<WavyStackedWalletsWidget> {
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
 
         // Animated Wavy Card Stack
         WavyCardStack<WalletModel>(
           items: widget.wallets,
           activeIndex: _activeIndex,
           cardHeight: 185.0,
-          stackSpacing: 48.0,
+          stackSpacing: 46.0,
           scaleFactor: 0.045,
           onIndexChanged: (index) {
             setState(() {
@@ -320,7 +306,7 @@ class _WavyStackedWalletsWidgetState extends State<WavyStackedWalletsWidget> {
           itemBuilder: (context, wallet, index, isActive, diff) {
             return ClipPath(
               clipper: WavyCardClipper(
-                waveDepth: 18,
+                waveDepth: 15,
                 isFront: isActive,
               ),
               child: Container(
@@ -342,8 +328,8 @@ class _WavyStackedWalletsWidgetState extends State<WavyStackedWalletsWidget> {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                      child: _buildCardContent(wallet, isActive, diff),
+                      padding: const EdgeInsets.fromLTRB(20, 17, 20, 14),
+                      child: _buildCardContent(wallet, diff),
                     ),
                   ],
                 ),
