@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:drift/native.dart';
 import 'package:uangmu/core/database/app_database.dart';
+import 'package:uangmu/core/theme/app_colors.dart';
 import 'package:uangmu/features/category/presentation/screens/category_screen.dart';
 import 'package:uangmu/features/patungan/presentation/screens/patungan_screen.dart';
 import 'package:uangmu/features/wallet/data/repositories/wallet_repository_impl.dart';
@@ -32,221 +33,243 @@ class FakeAudioRecordingService implements AudioRecordingService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('Home blue backdrop, transparent-to-solid header, Patungan quick menu, Statistik category icon, Notifikasi/Akun tabs work', (WidgetTester tester) async {
-    FlutterSecureStorage.setMockInitialValues({});
-    SharedPreferences.setMockInitialValues({});
-    final db = AppDatabase(NativeDatabase.memory());
-    final walletRepository = WalletRepositoryImpl(database: db);
-    final categoryRepository = CategoryRepositoryImpl(database: db);
-    final transactionRepository = TransactionRepositoryImpl(database: db);
-    final settingsRepository = SettingsRepositoryImpl();
-    final parsingService = VoiceParsingService();
-    final geminiService = GeminiVoiceService(
-      settingsRepository: settingsRepository,
-      parsingService: parsingService,
-    );
-    final recordingService = FakeAudioRecordingService();
+  testWidgets(
+    'Home has transparent header with logo only, hero balance+cards, generous bottom padding, and other tabs show total balance in header',
+    (WidgetTester tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({});
+      final db = AppDatabase(NativeDatabase.memory());
+      final walletRepository = WalletRepositoryImpl(database: db);
+      final categoryRepository = CategoryRepositoryImpl(database: db);
+      final transactionRepository = TransactionRepositoryImpl(database: db);
+      final settingsRepository = SettingsRepositoryImpl();
+      final parsingService = VoiceParsingService();
+      final geminiService = GeminiVoiceService(
+        settingsRepository: settingsRepository,
+        parsingService: parsingService,
+      );
+      final recordingService = FakeAudioRecordingService();
 
-    await categoryRepository.initDefaultCategories();
+      await categoryRepository.initDefaultCategories();
 
-    await tester.pumpWidget(UangMuApp(
-      walletRepository: walletRepository,
-      categoryRepository: categoryRepository,
-      transactionRepository: transactionRepository,
-      settingsRepository: settingsRepository,
-      geminiVoiceService: geminiService,
-      audioRecordingService: recordingService,
-    ));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(UangMuApp(
+        walletRepository: walletRepository,
+        categoryRepository: categoryRepository,
+        transactionRepository: transactionRepository,
+        settingsRepository: settingsRepository,
+        geminiVoiceService: geminiService,
+        audioRecordingService: recordingService,
+      ));
+      await tester.pumpAndSettle();
 
-    // Persistent header replaces "+UangMu" and "Total Saldo Keseluruhan" card
-    expect(find.text('+UangMu'), findsNothing);
-    expect(find.text('Total Saldo Keseluruhan'), findsNothing);
-    expect(find.byKey(const ValueKey('header_home_logo_button')), findsOneWidget);
-    expect(find.text('Rp 0'), findsNWidgets(3)); // Header + Dompet Utama + Saldo Lainnya
+      // Home header is transparent with only logo (no total balance or eye icon inside header on Home)
+      expect(find.text('+UangMu'), findsNothing);
+      expect(find.byKey(const ValueKey('header_home_logo_button')), findsOneWidget);
+      expect(find.byKey(const ValueKey('header_total_balance_text')), findsNothing);
+      expect(find.byKey(const ValueKey('header_balance_visibility_button')), findsNothing);
 
-    // 2 balance summary cards directly below header (left: Dompet Utama, right: Saldo Lainnya)
-    final primaryCard = find.byKey(const ValueKey('primary_wallet_balance_card'));
-    final otherCard = find.byKey(const ValueKey('other_wallets_balance_card'));
-    expect(primaryCard, findsOneWidget);
-    expect(otherCard, findsOneWidget);
-    expect(tester.getTopLeft(primaryCard).dx, lessThan(tester.getTopLeft(otherCard).dx));
-    expect(find.text('Dompet Utama'), findsOneWidget);
-    expect(find.text('Saldo Lainnya'), findsOneWidget);
+      final homeHeaderContainer = tester.widget<Container>(
+        find.byKey(const ValueKey('persistent_header_container')),
+      );
+      expect((homeHeaderContainer.decoration as BoxDecoration).color, Colors.transparent);
 
-    // Home top header starts transparent with white balance text over blue backdrop
-    expect(find.byKey(const ValueKey('home_blue_backdrop')), findsOneWidget);
-    expect(find.byKey(const ValueKey('home_quick_menu_card')), findsOneWidget);
-    final headerContainer = tester.widget<Container>(
-      find.byKey(const ValueKey('persistent_header_container')),
-    );
-    expect((headerContainer.decoration as BoxDecoration).color, Colors.transparent);
-    final headerText = tester.widget<Text>(
-      find.byKey(const ValueKey('header_total_balance_text')),
-    );
-    expect(headerText.style?.color, Colors.white);
+      // Total balance + eye icon live inside Hero section on Home above Dompet Utama & Saldo Lainnya cards
+      final heroBalance = find.byKey(const ValueKey('home_hero_total_balance'));
+      final primaryCard = find.byKey(const ValueKey('primary_wallet_balance_card'));
+      final otherCard = find.byKey(const ValueKey('other_wallets_balance_card'));
+      expect(heroBalance, findsOneWidget);
+      expect(primaryCard, findsOneWidget);
+      expect(otherCard, findsOneWidget);
+      expect(tester.getTopLeft(heroBalance).dy, lessThan(tester.getTopLeft(primaryCard).dy));
+      expect(tester.getTopLeft(primaryCard).dx, lessThan(tester.getTopLeft(otherCard).dx));
+      expect(find.byKey(const ValueKey('home_total_balance_text')), findsOneWidget);
+      expect(find.byKey(const ValueKey('home_balance_visibility_button')), findsOneWidget);
+      expect(find.text('Rp 0'), findsNWidgets(3)); // Hero + Dompet Utama + Saldo Lainnya
 
-    // Create wallets and verify primary vs non-primary balance breakdown
-    expect(find.text('Belum Ada Dompet'), findsOneWidget);
-    await walletRepository.createWallet(
-      name: 'BCA',
-      type: 'bank',
-      initialBalance: 1000000,
-      isDefault: true,
-    );
-    await walletRepository.createWallet(
-      name: 'GoPay',
-      type: 'ewallet',
-      initialBalance: 250000,
-    );
-    await walletRepository.createWallet(
-      name: 'Cash/Tunai',
-      type: 'cash',
-      initialBalance: 150000,
-    );
-    await tester.pumpAndSettle();
+      // Verify generous bottom padding on Home above bottom nav dock
+      final homeScroll = find.descendant(
+        of: find.byKey(const ValueKey('home_blue_backdrop')).evaluate().isNotEmpty
+            ? find.byType(SingleChildScrollView).first
+            : find.byType(SingleChildScrollView).first,
+        matching: find.byWidgetPredicate(
+          (w) => w is Padding && w.padding is EdgeInsets && (w.padding as EdgeInsets).bottom >= 144.0,
+        ),
+      );
+      expect(homeScroll, findsOneWidget);
 
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('persistent_header_container')),
-        matching: find.text('Rp 1.400.000'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: primaryCard, matching: find.text('Rp 1.000.000')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: otherCard, matching: find.text('Rp 400.000')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: otherCard, matching: find.text('2 dompet lainnya')),
-      findsOneWidget,
-    );
+      // Create wallets and verify Hero total vs primary vs non-primary balance breakdown
+      expect(find.text('Belum Ada Dompet'), findsOneWidget);
+      await walletRepository.createWallet(
+        name: 'BCA',
+        type: 'bank',
+        initialBalance: 1000000,
+        isDefault: true,
+      );
+      await walletRepository.createWallet(
+        name: 'GoPay',
+        type: 'ewallet',
+        initialBalance: 250000,
+      );
+      await walletRepository.createWallet(
+        name: 'Cash/Tunai',
+        type: 'cash',
+        initialBalance: 150000,
+      );
+      await tester.pumpAndSettle();
 
-    // Quick menu shortcuts in Home body: "Menu" title + Patungan instead of Kategori
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('home_quick_menu_card')),
-        matching: find.text('Menu'),
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('Kalkulator'), findsOneWidget);
-    expect(find.text('Pengingat'), findsOneWidget);
-    expect(find.text('Patungan'), findsOneWidget);
-    expect(find.text('Investasi'), findsOneWidget);
-    expect(find.text('Kategori'), findsNothing);
+      expect(
+        find.descendant(of: heroBalance, matching: find.text('Rp 1.400.000')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: primaryCard, matching: find.text('Rp 1.000.000')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: otherCard, matching: find.text('Rp 400.000')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: otherCard, matching: find.text('2 dompet lainnya')),
+        findsOneWidget,
+      );
 
-    // Tap Patungan shortcut -> opens PatunganScreen and splits bill accurately
-    await tester.tap(find.text('Patungan'));
-    await tester.pumpAndSettle();
-    expect(find.byType(PatunganScreen), findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('patungan_bill_input')), '200000');
-    await tester.pumpAndSettle();
-    expect(find.text('Rp 100.000'), findsWidgets);
-    await tester.ensureVisible(find.byKey(const ValueKey('patungan_add_member_button')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('patungan_add_member_button')));
-    await tester.tap(find.byKey(const ValueKey('patungan_add_member_button')));
-    await tester.pumpAndSettle();
-    expect(find.text('Rp 50.000'), findsWidgets);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+      // Scroll Home down -> Home header remains transparent
+      await tester.drag(find.byKey(const ValueKey('home_quick_menu_card')), const Offset(0, -180));
+      await tester.pumpAndSettle();
+      final scrolledHomeHeader = tester.widget<Container>(
+        find.byKey(const ValueKey('persistent_header_container')),
+      );
+      expect((scrolledHomeHeader.decoration as BoxDecoration).color, Colors.transparent);
 
-    // Bottom navigation tabs: Home, Statistik, (+), Notifikasi, Akun
-    expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Statistik'), findsOneWidget);
-    expect(find.text('Notifikasi'), findsOneWidget);
-    expect(find.text('Akun'), findsOneWidget);
+      // Scroll back to top of Home
+      await tester.tap(find.byKey(const ValueKey('header_home_logo_button')));
+      await tester.pumpAndSettle();
 
-    // Test eye toggle in persistent header hides header & both summary cards
-    expect(find.byIcon(Icons.visibility_rounded), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('header_balance_visibility_button')));
-    await tester.pumpAndSettle();
+      // Test eye toggle inside Home Hero hides Hero, Dompet Utama & Saldo Lainnya
+      expect(find.byIcon(Icons.visibility_rounded), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('home_balance_visibility_button')));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Rp ••••••••'), findsAtLeast(3));
-    expect(find.byIcon(Icons.visibility_off_rounded), findsOneWidget);
+      expect(find.text('Rp ••••••••'), findsAtLeast(3));
+      expect(find.byIcon(Icons.visibility_off_rounded), findsOneWidget);
 
-    // Toggle back
-    await tester.tap(find.byKey(const ValueKey('header_balance_visibility_button')));
-    await tester.pumpAndSettle();
+      // Toggle back visible
+      await tester.tap(find.byKey(const ValueKey('home_balance_visibility_button')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: heroBalance, matching: find.text('Rp 1.400.000')),
+        findsOneWidget,
+      );
 
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('persistent_header_container')),
-        matching: find.text('Rp 1.400.000'),
-      ),
-      findsOneWidget,
-    );
-    expect(find.byIcon(Icons.visibility_rounded), findsOneWidget);
+      // Quick menu shortcuts in Home body: "Menu" title + Patungan instead of Kategori
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('home_quick_menu_card')),
+          matching: find.text('Menu'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Kalkulator'), findsOneWidget);
+      expect(find.text('Pengingat'), findsOneWidget);
+      expect(find.text('Patungan'), findsOneWidget);
+      expect(find.text('Investasi'), findsOneWidget);
+      expect(find.text('Kategori'), findsNothing);
 
-    // Switch to Statistik tab -> circular category icon button on right of title opens CategoryScreen
-    await tester.tap(find.text('Statistik'));
-    await tester.pumpAndSettle();
-    expect(find.text('Statistik & Analisis'), findsOneWidget);
-    expect(find.byKey(const ValueKey('stats_category_button')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('stats_category_button')));
-    await tester.pumpAndSettle();
-    expect(find.byType(CategoryScreen), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
-    await tester.pumpAndSettle();
+      // Tap Patungan shortcut -> opens PatunganScreen and splits bill accurately
+      await tester.tap(find.text('Patungan'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PatunganScreen), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('patungan_bill_input')), '200000');
+      await tester.pumpAndSettle();
+      expect(find.text('Rp 100.000'), findsWidgets);
+      await tester.ensureVisible(find.byKey(const ValueKey('patungan_add_member_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('patungan_add_member_button')));
+      await tester.tap(find.byKey(const ValueKey('patungan_add_member_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Rp 50.000'), findsWidgets);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
-    // Switch to Notifikasi tab -> persistent header stays, Pemberitahuan shows
-    await tester.tap(find.text('Notifikasi'));
-    await tester.pumpAndSettle();
-    expect(find.text('Pemberitahuan'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('persistent_header_container')),
-        matching: find.text('Rp 1.400.000'),
-      ),
-      findsOneWidget,
-    );
+      // Switch to Statistik tab -> header now displays total balance + eye icon with AppColors.background
+      await tester.tap(find.text('Statistik'));
+      await tester.pumpAndSettle();
+      final statsHeaderContainer = tester.widget<Container>(
+        find.byKey(const ValueKey('persistent_header_container')),
+      );
+      expect((statsHeaderContainer.decoration as BoxDecoration).color, AppColors.background);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('persistent_header_container')),
+          matching: find.text('Rp 1.400.000'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('header_balance_visibility_button')), findsOneWidget);
+      expect(find.text('Statistik & Analisis'), findsOneWidget);
+      expect(find.byKey(const ValueKey('stats_category_button')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('stats_category_button')));
+      await tester.pumpAndSettle();
+      expect(find.byType(CategoryScreen), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+      await tester.pumpAndSettle();
 
-    // Switch to Akun tab -> profile card, Pusat Bantuan, Pengaturan, Tentang, Logout
-    await tester.tap(find.byKey(const ValueKey('nav_account_tab')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('account_profile_card')), findsOneWidget);
-    expect(find.text('Pusat Bantuan'), findsOneWidget);
-    expect(find.text('Pengaturan'), findsOneWidget);
-    expect(find.text('Tentang'), findsOneWidget);
-    expect(find.byKey(const ValueKey('account_logout_button')), findsOneWidget);
+      // Switch to Notifikasi tab -> persistent header continues showing total balance
+      await tester.tap(find.text('Notifikasi'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pemberitahuan'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('persistent_header_container')),
+          matching: find.text('Rp 1.400.000'),
+        ),
+        findsOneWidget,
+      );
 
-    // Tap header logo -> triggers back to Home
-    await tester.tap(find.byKey(const ValueKey('header_home_logo_button')));
-    await tester.pumpAndSettle();
-    expect(find.text('Patungan'), findsOneWidget);
-    expect(find.byKey(const ValueKey('primary_wallet_balance_card')), findsOneWidget);
+      // Switch to Akun tab -> profile card, Pusat Bantuan, Pengaturan, Tentang, Logout + header balance
+      await tester.tap(find.byKey(const ValueKey('nav_account_tab')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('account_profile_card')), findsOneWidget);
+      expect(find.text('Pusat Bantuan'), findsOneWidget);
+      expect(find.text('Pengaturan'), findsOneWidget);
+      expect(find.text('Tentang'), findsOneWidget);
+      expect(find.byKey(const ValueKey('account_logout_button')), findsOneWidget);
 
-    // Verify draggable floating AI assistant button starts bottom-right and moves freely on drag
-    final assistantFinder = find.byKey(const ValueKey('floating_ai_assistant_button'));
-    expect(assistantFinder, findsOneWidget);
-    final initialPos = tester.getTopLeft(assistantFinder);
-    expect(initialPos.dx, greaterThan(600));
-    expect(initialPos.dy, greaterThan(350));
+      // Tap header logo -> triggers back to Home (and total balance leaves header back to Hero)
+      await tester.tap(find.byKey(const ValueKey('header_home_logo_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('header_total_balance_text')), findsNothing);
+      expect(find.byKey(const ValueKey('home_total_balance_text')), findsOneWidget);
+      expect(find.text('Patungan'), findsOneWidget);
 
-    await tester.drag(assistantFinder, const Offset(-120, -140));
-    await tester.pumpAndSettle();
-    final movedPos = tester.getTopLeft(assistantFinder);
-    expect(movedPos.dx, lessThan(initialPos.dx));
-    expect(movedPos.dy, lessThan(initialPos.dy));
+      // Verify draggable floating AI assistant button starts bottom-right and moves freely on drag
+      final assistantFinder = find.byKey(const ValueKey('floating_ai_assistant_button'));
+      expect(assistantFinder, findsOneWidget);
+      final initialPos = tester.getTopLeft(assistantFinder);
+      expect(initialPos.dx, greaterThan(600));
+      expect(initialPos.dy, greaterThan(350));
 
-    // Tapping center (+) directly opens manual transaction entry
-    await tester.tap(find.byKey(const ValueKey('nav_add_manual_button')));
-    await tester.pumpAndSettle();
-    expect(find.text('Catat Transaksi Manual'), findsOneWidget);
-    expect(find.text('Perintah Suara [AI ✨]'), findsNothing);
+      await tester.drag(assistantFinder, const Offset(-120, -140));
+      await tester.pumpAndSettle();
+      final movedPos = tester.getTopLeft(assistantFinder);
+      expect(movedPos.dx, lessThan(initialPos.dx));
+      expect(movedPos.dy, lessThan(initialPos.dy));
 
-    // Close manual sheet and tap floating AI assistant button -> opens VoiceAssistantBottomSheet
-    await tester.tap(find.byIcon(Icons.close_rounded));
-    await tester.pumpAndSettle();
-    await tester.tap(assistantFinder);
-    await tester.pumpAndSettle();
-    expect(find.byType(VoiceAssistantBottomSheet), findsOneWidget);
+      // Tapping center (+) directly opens manual transaction entry
+      await tester.tap(find.byKey(const ValueKey('nav_add_manual_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Catat Transaksi Manual'), findsOneWidget);
+      expect(find.text('Perintah Suara [AI ✨]'), findsNothing);
 
-    await db.close();
-  });
+      // Close manual sheet and tap floating AI assistant button -> opens VoiceAssistantBottomSheet
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+      await tester.tap(assistantFinder);
+      await tester.pumpAndSettle();
+      expect(find.byType(VoiceAssistantBottomSheet), findsOneWidget);
+
+      await db.close();
+    },
+  );
 }

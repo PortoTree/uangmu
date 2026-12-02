@@ -52,8 +52,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   void _onDashboardScroll() {
     if (!_dashboardScrollController.hasClients) return;
-    final next = (_dashboardScrollController.offset / 36.0).clamp(0.0, 1.0);
-    if ((next - _homeHeaderProgress.value).abs() >= 0.02 ||
+    final next = (_dashboardScrollController.offset / 220.0).clamp(0.0, 1.0);
+    if ((next - _homeHeaderProgress.value).abs() >= 0.05 ||
         next == 0.0 ||
         next == 1.0) {
       _homeHeaderProgress.value = next;
@@ -283,103 +283,113 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   PreferredSizeWidget _buildPersistentHeader(BuildContext context) {
     final topPadding = MediaQuery.of(context).padding.top;
+    final bool isHome = _currentIndex == 0;
+
     return PreferredSize(
       preferredSize: const Size.fromHeight(kToolbarHeight),
       child: ValueListenableBuilder<double>(
         valueListenable: _homeHeaderProgress,
         builder: (context, progress, _) {
-          final double solidT = _currentIndex == 0 ? progress : 1.0;
-          final Color bgColor =
-              Color.lerp(Colors.transparent, AppColors.background, solidT)!;
-          final Color textColor =
-              Color.lerp(Colors.white, AppColors.textPrimary, solidT)!;
-          final Color eyeColor = Color.lerp(
-            Colors.white.withValues(alpha: 0.92),
-            AppColors.textSecondary,
-            solidT,
-          )!;
-          final bool isOverBlue = solidT < 0.5;
+          final bool useLightStatusBar = isHome && progress < 0.85;
 
           return AnnotatedRegion<SystemUiOverlayStyle>(
-            value: isOverBlue
+            value: useLightStatusBar
                 ? SystemUiOverlayStyle.light
                 : SystemUiOverlayStyle.dark,
             child: Container(
               key: const ValueKey('persistent_header_container'),
               padding: EdgeInsets.only(top: topPadding),
               decoration: BoxDecoration(
-                color: bgColor,
-                boxShadow: solidT > 0.05 && _currentIndex == 0
-                    ? [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.05 * solidT),
-                          blurRadius: 10,
-                          offset: const Offset(0, 2),
-                        ),
-                      ]
-                    : null,
+                color: isHome ? Colors.transparent : AppColors.background,
               ),
               child: SizedBox(
                 height: kToolbarHeight,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: BlocBuilder<WalletBloc, WalletState>(
-                    builder: (context, walletState) {
-                      return Row(
-                        children: [
-                          GestureDetector(
-                            key: const ValueKey('header_home_logo_button'),
-                            behavior: HitTestBehavior.opaque,
-                            onTap: _navigateToHome,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: Image.asset(
-                                'assets/images/app_icon.png',
-                                width: 34,
-                                height: 34,
-                                fit: BoxFit.cover,
-                              ),
+                  child: Row(
+                    children: [
+                      GestureDetector(
+                        key: const ValueKey('header_home_logo_button'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _navigateToHome,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: isHome ? 0.65 : 0.0),
+                              width: isHome ? 1.5 : 0.0,
+                            ),
+                            boxShadow: isHome
+                                ? [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.14),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.asset(
+                              'assets/images/app_icon.png',
+                              width: 34,
+                              height: 34,
+                              fit: BoxFit.cover,
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Flexible(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                _isBalanceHidden
-                                    ? 'Rp ••••••••'
-                                    : CurrencyFormatter.format(walletState.totalBalance),
-                                key: const ValueKey('header_total_balance_text'),
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 20,
-                                  letterSpacing: -0.5,
-                                  color: textColor,
-                                ),
-                                maxLines: 1,
-                              ),
-                            ),
+                        ),
+                      ),
+                      if (!isHome) ...[
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: BlocBuilder<WalletBloc, WalletState>(
+                            builder: (context, walletState) {
+                              return Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        _isBalanceHidden
+                                            ? 'Rp ••••••••'
+                                            : CurrencyFormatter.format(walletState.totalBalance),
+                                        key: const ValueKey('header_total_balance_text'),
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 20,
+                                          letterSpacing: -0.5,
+                                          color: AppColors.textPrimary,
+                                        ),
+                                        maxLines: 1,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  IconButton(
+                                    key: const ValueKey('header_balance_visibility_button'),
+                                    onPressed: _toggleBalanceVisibility,
+                                    icon: Icon(
+                                      _isBalanceHidden
+                                          ? Icons.visibility_off_rounded
+                                          : Icons.visibility_rounded,
+                                      color: AppColors.textSecondary,
+                                      size: 22,
+                                    ),
+                                    tooltip: _isBalanceHidden
+                                        ? 'Tampilkan Saldo'
+                                        : 'Sembunyikan Saldo',
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                ],
+                              );
+                            },
                           ),
-                          const SizedBox(width: 4),
-                          IconButton(
-                            key: const ValueKey('header_balance_visibility_button'),
-                            onPressed: _toggleBalanceVisibility,
-                            icon: Icon(
-                              _isBalanceHidden
-                                  ? Icons.visibility_off_rounded
-                                  : Icons.visibility_rounded,
-                              color: eyeColor,
-                              size: 22,
-                            ),
-                            tooltip: _isBalanceHidden
-                                ? 'Tampilkan Saldo'
-                                : 'Sembunyikan Saldo',
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        ],
-                      );
-                    },
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
@@ -397,6 +407,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         settingsRepository: widget.settingsRepository,
         onNavigateToStats: () => setState(() => _currentIndex = 1),
         isBalanceHidden: _isBalanceHidden,
+        onToggleBalanceVisibility: _toggleBalanceVisibility,
         scrollController: _dashboardScrollController,
       ),
       const StatisticsScreen(showAppBar: false),

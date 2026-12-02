@@ -32,6 +32,7 @@ class DashboardScreen extends StatelessWidget {
   final SettingsRepository? settingsRepository;
   final VoidCallback? onNavigateToStats;
   final bool isBalanceHidden;
+  final VoidCallback? onToggleBalanceVisibility;
   final ScrollController? scrollController;
 
   const DashboardScreen({
@@ -39,6 +40,7 @@ class DashboardScreen extends StatelessWidget {
     this.settingsRepository,
     this.onNavigateToStats,
     this.isBalanceHidden = false,
+    this.onToggleBalanceVisibility,
     this.scrollController,
   });
 
@@ -78,6 +80,61 @@ class DashboardScreen extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => const AddWalletBottomSheet(),
+    );
+  }
+
+  Widget _buildHeroTotalBalance(WalletState walletState) {
+    return Column(
+      key: const ValueKey('home_hero_total_balance'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Total Saldo',
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.88),
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Row(
+          children: [
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  isBalanceHidden
+                      ? 'Rp ••••••••'
+                      : CurrencyFormatter.format(walletState.totalBalance),
+                  key: const ValueKey('home_total_balance_text'),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 30,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.8,
+                  ),
+                  maxLines: 1,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            IconButton(
+              key: const ValueKey('home_balance_visibility_button'),
+              onPressed: onToggleBalanceVisibility,
+              icon: Icon(
+                isBalanceHidden
+                    ? Icons.visibility_off_rounded
+                    : Icons.visibility_rounded,
+                color: Colors.white.withValues(alpha: 0.92),
+                size: 22,
+              ),
+              tooltip: isBalanceHidden ? 'Tampilkan Saldo' : 'Sembunyikan Saldo',
+              visualDensity: VisualDensity.compact,
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -285,7 +342,9 @@ class DashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double topInset = MediaQuery.of(context).padding.top + kToolbarHeight;
+    final mediaPadding = MediaQuery.of(context).padding;
+    final double topInset = mediaPadding.top + kToolbarHeight;
+    final double bottomPadding = 144.0 + mediaPadding.bottom;
 
     return BlocBuilder<WalletBloc, WalletState>(
       builder: (context, walletState) {
@@ -294,13 +353,13 @@ class DashboardScreen extends StatelessWidget {
           padding: EdgeInsets.zero,
           child: Stack(
             children: [
-              // Full-width theme blue backdrop behind header, balance summary row & upper quick menu
+              // Full-width theme blue backdrop behind header, total balance, summary cards & upper quick menu
               Positioned(
                 key: const ValueKey('home_blue_backdrop'),
                 top: 0,
                 left: 0,
                 right: 0,
-                height: topInset + 186,
+                height: topInset + 256,
                 child: Container(
                   decoration: const BoxDecoration(
                     gradient: LinearGradient(
@@ -317,10 +376,15 @@ class DashboardScreen extends StatelessWidget {
 
               // Foreground Home content
               Padding(
-                padding: EdgeInsets.fromLTRB(20, topInset + 8, 20, 100),
+                padding: EdgeInsets.fromLTRB(20, topInset + 6, 20, bottomPadding),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Total balance + eye toggle inside Hero section
+                    _buildHeroTotalBalance(walletState),
+
+                    const SizedBox(height: 14),
+
                     // Primary wallet balance (left) & other wallets total (right)
                     _buildBalanceBreakdownRow(walletState),
 
