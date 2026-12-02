@@ -44,9 +44,18 @@ void main() {
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),
     ),
+    WalletModel(
+      id: 'w4',
+      name: 'Cash/Tunai',
+      type: 'cash',
+      balance: 200000,
+      isDefault: false,
+      createdAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+    ),
   ];
 
-  testWidgets('WavyStackedWalletsWidget shows elevated brand logo pill and branding color for Bank/E-Wallet', (WidgetTester tester) async {
+  testWidgets('WavyStackedWalletsWidget shows logo pill + logo watermark for brands and wallet-name pill for savings/cash', (WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -59,24 +68,27 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Bank ('BCA Utama') replaces text title with official logo image inside elevated pill
+    // Bank ('BCA Utama'): elevated logo pill + bottom-right watermark logo (2 Image widgets)
     expect(find.text('BCA Utama'), findsNothing);
     expect(
       find.byWidgetPredicate((w) => _matchesLogoAsset(w, 'assets/images/bank/bca-logo.webp')),
-      findsOneWidget,
+      findsNWidgets(2),
     );
-    // Peeking bottom strip also renders GoPay logo pill
+
+    // E-wallet ('GoPay') peeking below: logo pill + watermark logo (2 Image widgets)
     expect(
       find.byWidgetPredicate((w) => _matchesLogoAsset(w, 'assets/images/wallet/gopay-logo.webp')),
-      findsOneWidget,
+      findsNWidgets(2),
     );
 
-    // Non-brand savings wallet still displays text title and Tabungan badge
+    // Tabungan shows wallet name directly in pill (NO duplicate "Tabungan" label)
     expect(find.text('Tabungan Nikah'), findsOneWidget);
-    expect(find.text('Tabungan'), findsOneWidget);
+    expect(find.text('Tabungan'), findsNothing);
 
-    // Watermark icons & NO NFC / card number
-    expect(find.byIcon(Icons.account_balance_rounded), findsOneWidget);
+    // Non-brand savings uses Material watermark icon
+    expect(find.byIcon(Icons.savings_rounded), findsNWidgets(2));
+
+    // Verify NO NFC or masked card number
     expect(find.textContaining('••••  ••••'), findsNothing);
     expect(find.byIcon(Icons.contactless_rounded), findsNothing);
 
@@ -84,16 +96,24 @@ void main() {
     expect(find.text('Saldo Dompet'), findsOneWidget);
     expect(find.text('Rp 1.500.000'), findsOneWidget);
     expect(find.text('Rp 5.000.000'), findsOneWidget);
+  });
 
-    // Tap third card (GoPay) to make it active and verify GoPay logo + branding color
-    await tester.tap(find.text('Rp 350.000'));
+  testWidgets('WavyStackedWalletsWidget displays Cash/Tunai pill when cash card is visible', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WavyStackedWalletsWidget(
+            wallets: [testWallets[3]],
+            onAddWallet: () {},
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('GoPay'), findsNothing);
-    expect(
-      find.byWidgetPredicate((w) => _matchesLogoAsset(w, 'assets/images/wallet/gopay-logo.webp')),
-      findsOneWidget,
-    );
+    expect(find.text('Cash/Tunai'), findsOneWidget);
+    expect(find.byIcon(Icons.payments_rounded), findsNWidgets(2)); // Pill icon + watermark
+    expect(find.text('Rp 200.000'), findsOneWidget);
   });
 
   testWidgets('WavyStackedWalletsWidget taps second card and pops it active with progress', (WidgetTester tester) async {
@@ -123,7 +143,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: WavyStackedWalletsWidget(
-            wallets: testWallets,
+            wallets: testWallets.take(3).toList(),
             isBalanceHidden: true,
             onAddWallet: () {},
           ),

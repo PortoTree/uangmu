@@ -58,40 +58,52 @@ class _WavyStackedWalletsWidgetState extends State<WavyStackedWalletsWidget> {
     }
   }
 
+  Widget _buildElevatedPill({
+    required Widget child,
+    bool compact = false,
+    double? maxWidth,
+  }) {
+    return Container(
+      height: compact ? 24 : 32,
+      constraints: maxWidth != null ? BoxConstraints(maxWidth: maxWidth) : null,
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : 10,
+        vertical: compact ? 3 : 5,
+      ),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFFFFFFFF), Color(0xFFF1F5F9)],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
+        borderRadius: BorderRadius.circular(compact ? 8 : 10),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.95),
+          width: 1.0,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.24),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.12),
+            blurRadius: 2,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+
   Widget _buildBrandLogoPill(WalletBrand brand, {bool compact = false}) {
     return Semantics(
       label: brand.displayName,
-      child: Container(
-        height: compact ? 24 : 32,
-        constraints: BoxConstraints(maxWidth: compact ? 88 : 112),
-        padding: EdgeInsets.symmetric(
-          horizontal: compact ? 8 : 10,
-          vertical: compact ? 3 : 5,
-        ),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFFFFFFFF), Color(0xFFF1F5F9)],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
-          borderRadius: BorderRadius.circular(compact ? 8 : 10),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.95),
-            width: 1.0,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.24),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
-            ),
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.12),
-              blurRadius: 2,
-              offset: const Offset(0, 1),
-            ),
-          ],
-        ),
+      child: _buildElevatedPill(
+        compact: compact,
+        maxWidth: compact ? 88 : 112,
         child: Image.asset(
           brand.logoAsset,
           fit: BoxFit.contain,
@@ -101,55 +113,58 @@ class _WavyStackedWalletsWidgetState extends State<WavyStackedWalletsWidget> {
     );
   }
 
-  Widget _buildTitleWithBadge(
+  Widget _buildLabelPill(
     WalletModel wallet, {
-    WalletBrand? brand,
-    double fontSize = 16,
+    required Color accentColor,
     bool compact = false,
   }) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (wallet.isSavings) ...[
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            margin: const EdgeInsets.only(right: 6),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.25),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.savings_rounded, color: Colors.white, size: 11),
-                SizedBox(width: 3),
-                Text(
-                  'Tabungan',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
+    return _buildElevatedPill(
+      compact: compact,
+      maxWidth: compact ? 155 : 210,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            _getWalletTypeIcon(wallet.type),
+            color: accentColor,
+            size: compact ? 13 : 16,
           ),
-        ],
-        if (brand != null)
-          _buildBrandLogoPill(brand, compact: compact)
-        else
+          SizedBox(width: compact ? 5 : 6),
           Flexible(
             child: Text(
               wallet.name,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: Colors.white,
+                color: AppColors.textPrimary,
                 fontWeight: FontWeight.bold,
-                fontSize: fontSize,
+                fontSize: compact ? 11.5 : 13,
               ),
             ),
           ),
-      ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTitleWithBadge(
+    WalletModel wallet, {
+    WalletBrand? brand,
+    bool compact = false,
+  }) {
+    if (wallet.isSavings) {
+      return _buildLabelPill(
+        wallet,
+        accentColor: const Color(0xFFD97706),
+        compact: compact,
+      );
+    }
+    if (brand != null) {
+      return _buildBrandLogoPill(brand, compact: compact);
+    }
+    return _buildLabelPill(
+      wallet,
+      accentColor: AppColors.primaryDark,
+      compact: compact,
     );
   }
 
@@ -164,7 +179,6 @@ class _WavyStackedWalletsWidgetState extends State<WavyStackedWalletsWidget> {
             child: _buildTitleWithBadge(
               wallet,
               brand: brand,
-              fontSize: 15,
               compact: true,
             ),
           ),
@@ -202,7 +216,7 @@ class _WavyStackedWalletsWidgetState extends State<WavyStackedWalletsWidget> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _buildTitleWithBadge(wallet, brand: brand, fontSize: 16),
+                  _buildTitleWithBadge(wallet, brand: brand),
                   if (wallet.isSavings && (wallet.targetAmount ?? 0) > 0) ...[
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -384,18 +398,36 @@ class _WavyStackedWalletsWidgetState extends State<WavyStackedWalletsWidget> {
                 ),
                 child: Stack(
                   children: [
-                    // Large transparent watermark icon in bottom-right
-                    Positioned(
-                      right: -8,
-                      bottom: -12,
-                      child: IgnorePointer(
-                        child: Icon(
-                          _getWalletTypeIcon(wallet.type),
-                          size: 88,
-                          color: Colors.white.withValues(alpha: 0.16),
+                    // Watermark in bottom-right: faded white brand logo for Bank/E-Wallet,
+                    // or faded icon for non-brand wallets
+                    if (brand != null && !wallet.isSavings)
+                      Positioned(
+                        right: 10,
+                        bottom: 10,
+                        child: IgnorePointer(
+                          child: Image.asset(
+                            brand.logoAsset,
+                            width: 118,
+                            height: 46,
+                            fit: BoxFit.contain,
+                            cacheWidth: 260,
+                            color: Colors.white.withValues(alpha: 0.14),
+                            colorBlendMode: BlendMode.srcIn,
+                          ),
+                        ),
+                      )
+                    else
+                      Positioned(
+                        right: -8,
+                        bottom: -12,
+                        child: IgnorePointer(
+                          child: Icon(
+                            _getWalletTypeIcon(wallet.type),
+                            size: 88,
+                            color: Colors.white.withValues(alpha: 0.16),
+                          ),
                         ),
                       ),
-                    ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 17, 20, 14),
                       child: _buildCardContent(wallet, brand, diff),

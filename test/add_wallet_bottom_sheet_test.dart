@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:uangmu/features/wallet/domain/models/wallet_brand.dart';
+import 'package:uangmu/core/widgets/custom_numeric_keypad.dart';
 import 'package:uangmu/features/wallet/domain/models/wallet_model.dart';
 import 'package:uangmu/features/wallet/domain/repositories/wallet_repository.dart';
 import 'package:uangmu/features/wallet/presentation/bloc/wallet_bloc.dart';
@@ -60,43 +60,70 @@ class FakeWalletRepository implements WalletRepository {
   }
 }
 
+Widget _wrapSheet(FakeWalletRepository repo) {
+  return MaterialApp(
+    home: Scaffold(
+      body: BlocProvider(
+        create: (_) => WalletBloc(walletRepository: repo),
+        child: const AddWalletBottomSheet(),
+      ),
+    ),
+  );
+}
+
 void main() {
-  testWidgets('AddWalletBottomSheet shows brand dropdown for Bank instead of text input', (WidgetTester tester) async {
+  testWidgets('Tunai hides name input and defaults wallet name to Cash/Tunai', (WidgetTester tester) async {
     final repo = FakeWalletRepository();
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: BlocProvider(
-            create: (_) => WalletBloc(walletRepository: repo),
-            child: const AddWalletBottomSheet(),
-          ),
-        ),
-      ),
-    );
+    await tester.pumpWidget(_wrapSheet(repo));
     await tester.pumpAndSettle();
 
-    // Default 'Tunai' shows manual text input
-    expect(find.text('Nama Dompet / Akun'), findsOneWidget);
-    expect(find.text('Pilih Bank'), findsNothing);
+    // Default 'Tunai' hides manual name field and shows Cash/Tunai badge
+    expect(find.text('Nama Dompet / Akun'), findsNothing);
+    expect(find.text('Cash/Tunai'), findsOneWidget);
 
-    // Tap 'Bank' chip -> manual text input disappears, 'Pilih Bank' dropdown appears
+    await tester.tap(find.text('Simpan Dompet'));
+    await tester.pumpAndSettle();
+
+    expect(repo.wallets.length, 1);
+    expect(repo.wallets.first.name, 'Cash/Tunai');
+    expect(repo.wallets.first.type, 'cash');
+
+    repo.dispose();
+  });
+
+  testWidgets('Bank and E-Wallet open inset Dialog brand picker without manual text field', (WidgetTester tester) async {
+    final repo = FakeWalletRepository();
+
+    await tester.pumpWidget(_wrapSheet(repo));
+    await tester.pumpAndSettle();
+
+    // Tap 'Bank' chip -> inset picker button appears
     await tester.tap(find.text('Bank'));
     await tester.pumpAndSettle();
 
     expect(find.text('Nama Dompet / Akun'), findsNothing);
     expect(find.text('Pilih Bank'), findsOneWidget);
 
-    // Open Bank dropdown and select Mandiri
-    await tester.tap(find.byType(DropdownButtonFormField<WalletBrand>));
+    await tester.tap(find.text('Pilih Bank'));
     await tester.pumpAndSettle();
 
-    expect(find.text('BCA').last, findsOneWidget);
-    expect(find.text('Mandiri').last, findsOneWidget);
-    await tester.tap(find.text('Mandiri').last);
+    // Verify Dialog's inner Material card has horizontal inset margin (>= 24px from screen edges)
+    final dialogCardRect = tester.getRect(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(Material),
+      ).first,
+    );
+    expect(dialogCardRect.left, greaterThanOrEqualTo(24.0));
+    expect(dialogCardRect.right, lessThanOrEqualTo(800.0 - 24.0));
+
+    expect(find.text('BCA'), findsOneWidget);
+    await tester.ensureVisible(find.text('Mandiri'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mandiri'));
     await tester.pumpAndSettle();
 
-    // Save wallet
     await tester.tap(find.text('Simpan Dompet'));
     await tester.pumpAndSettle();
 
@@ -107,34 +134,20 @@ void main() {
     repo.dispose();
   });
 
-  testWidgets('AddWalletBottomSheet shows E-Wallet dropdown and saves selected E-Wallet', (WidgetTester tester) async {
+  testWidgets('E-Wallet opens inset Dialog brand picker without manual text field', (WidgetTester tester) async {
     final repo = FakeWalletRepository();
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: BlocProvider(
-            create: (_) => WalletBloc(walletRepository: repo),
-            child: const AddWalletBottomSheet(),
-          ),
-        ),
-      ),
-    );
+    await tester.pumpWidget(_wrapSheet(repo));
     await tester.pumpAndSettle();
 
-    // Tap 'E-Wallet' chip
     await tester.tap(find.text('E-Wallet'));
     await tester.pumpAndSettle();
 
     expect(find.text('Nama Dompet / Akun'), findsNothing);
     expect(find.text('Pilih E-Wallet'), findsOneWidget);
-
-    await tester.tap(find.byType(DropdownButtonFormField<WalletBrand>));
+    await tester.tap(find.text('Pilih E-Wallet'));
     await tester.pumpAndSettle();
 
-    expect(find.text('GoPay').last, findsOneWidget);
-    expect(find.text('ShopeePay').last, findsOneWidget);
-    await tester.tap(find.text('GoPay').last);
+    await tester.tap(find.text('GoPay'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Simpan Dompet'));
@@ -143,6 +156,52 @@ void main() {
     expect(repo.wallets.length, 1);
     expect(repo.wallets.first.name, 'GoPay');
     expect(repo.wallets.first.type, 'ewallet');
+
+    repo.dispose();
+  });
+
+  testWidgets('Tabungan uses in-app CustomNumericKeypad for Target Tabungan and closes system focus', (WidgetTester tester) async {
+    final repo = FakeWalletRepository();
+
+    await tester.pumpWidget(_wrapSheet(repo));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Tabungan'));
+    await tester.pumpAndSettle();
+
+    // Enter name in manual TextFormField (focuses field)
+    final nameField = find.widgetWithText(TextFormField, 'Nama Dompet / Akun');
+    expect(nameField, findsOneWidget);
+    await tester.enterText(nameField, 'Tabungan Liburan');
+    await tester.pump();
+
+    // Tap Target Tabungan field -> unfocuses text field and opens CustomNumericKeypad
+    await tester.tap(find.byKey(const ValueKey('keypad_field_target')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CustomNumericKeypad), findsOneWidget);
+
+    // Enter 5.000.000 via CustomNumericKeypad
+    await tester.ensureVisible(find.text('5'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('5'));
+    await tester.pump();
+    await tester.ensureVisible(find.text('000'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('000'));
+    await tester.pump();
+    await tester.tap(find.text('000'));
+    await tester.pump();
+
+    await tester.ensureVisible(find.text('Simpan Dompet'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Simpan Dompet'));
+    await tester.pumpAndSettle();
+
+    expect(repo.wallets.length, 1);
+    expect(repo.wallets.first.name, 'Tabungan Liburan');
+    expect(repo.wallets.first.type, 'savings');
+    expect(repo.wallets.first.targetAmount, 5000000.0);
 
     repo.dispose();
   });

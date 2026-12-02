@@ -18,16 +18,17 @@ class AddWalletBottomSheet extends StatefulWidget {
 class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
-  final _targetController = TextEditingController();
 
   String _selectedType = 'cash';
   WalletBrand? _selectedBrand;
   bool _isDefault = false;
   String _balanceRaw = '0';
-  bool _showKeypad = false;
+  String _targetRaw = '0';
+  String? _activeKeypadField; // 'balance', 'target', or null
 
   bool get _usesBrandDropdown =>
       _selectedType == 'bank' || _selectedType == 'ewallet';
+  bool get _usesAutoCashName => _selectedType == 'cash';
 
   final List<Map<String, dynamic>> _walletTypes = [
     {'type': 'cash', 'label': 'Tunai', 'icon': Icons.account_balance_wallet_rounded},
@@ -40,19 +41,36 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
   @override
   void dispose() {
     _nameController.dispose();
-    _targetController.dispose();
     super.dispose();
+  }
+
+  void _toggleKeypad(String field) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _activeKeypadField = (_activeKeypadField == field) ? null : field;
+    });
+  }
+
+  String _appendDigit(String raw, String digit) {
+    if (raw == '0' && digit != '000') {
+      return digit;
+    } else if (raw != '0' && raw.length < 11) {
+      return raw + digit;
+    }
+    return raw;
+  }
+
+  String _removeLastDigit(String raw) {
+    return raw.length > 1 ? raw.substring(0, raw.length - 1) : '0';
   }
 
   void _onDigitPressed(String digit) {
     HapticFeedback.lightImpact();
     setState(() {
-      if (_balanceRaw == '0' && digit != '000') {
-        _balanceRaw = digit;
-      } else if (_balanceRaw != '0') {
-        if (_balanceRaw.length < 11) {
-          _balanceRaw += digit;
-        }
+      if (_activeKeypadField == 'target') {
+        _targetRaw = _appendDigit(_targetRaw, digit);
+      } else {
+        _balanceRaw = _appendDigit(_balanceRaw, digit);
       }
     });
   }
@@ -60,27 +78,29 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
   void _onBackspacePressed() {
     HapticFeedback.lightImpact();
     setState(() {
-      if (_balanceRaw.length > 1) {
-        _balanceRaw = _balanceRaw.substring(0, _balanceRaw.length - 1);
+      if (_activeKeypadField == 'target') {
+        _targetRaw = _removeLastDigit(_targetRaw);
       } else {
-        _balanceRaw = '0';
+        _balanceRaw = _removeLastDigit(_balanceRaw);
       }
     });
   }
 
   void _submit() {
     if (_formKey.currentState?.validate() ?? false) {
-      final name = _usesBrandDropdown
-          ? (_selectedBrand?.displayName ?? '')
-          : _nameController.text.trim();
+      final String name;
+      if (_usesAutoCashName) {
+        name = 'Cash/Tunai';
+      } else if (_usesBrandDropdown) {
+        name = _selectedBrand?.displayName ?? '';
+      } else {
+        name = _nameController.text.trim();
+      }
+
       final balance = double.tryParse(_balanceRaw) ?? 0.0;
-      final cleanTargetText = _targetController.text
-          .replaceAll('.', '')
-          .replaceAll(',', '.')
-          .trim();
-      final targetAmount = _selectedType == 'savings'
-          ? double.tryParse(cleanTargetText)
-          : null;
+      final parsedTarget = double.tryParse(_targetRaw) ?? 0.0;
+      final targetAmount =
+          (_selectedType == 'savings' && parsedTarget > 0) ? parsedTarget : null;
 
       context.read<WalletBloc>().add(
             CreateWalletEvent(
@@ -92,7 +112,7 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
             ),
           );
 
-      Navigator.of(context).pop();
+      Navigator.of(context).maybePop();
     }
   }
 
@@ -118,71 +138,360 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
     );
   }
 
-  Widget _buildBrandDropdown() {
+  Widget _buildBrandLogoBox(WalletBrand brand) {
+    return Container(
+      width: 48,
+      height: 26,
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Image.asset(
+        brand.logoAsset,
+        fit: BoxFit.contain,
+        cacheWidth: 160,
+      ),
+    );
+  }
+
+  Future<void> _showBrandPickerDialog(
+    FormFieldState<WalletBrand> fieldState,
+  ) async {
+    FocusScope.of(context).unfocus();
+    setState(() => _activeKeypadField = null);
+
     final brands = WalletBrandCatalog.forType(_selectedType);
+    final isBank = _selectedType == 'bank';
+    final title = isBank ? 'Pilih Bank' : 'Pilih E-Wallet';
+
+    final picked = await showDialog<WalletBrand>(
+      context: context,
+      barrierColor: Colors.black38,
+      builder: (dialogContext) {
+        return Dialog(
+          backgroundColor: Colors.white,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(dialogContext).size.height * 0.6,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 12, 10),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                        color: AppColors.textSecondary,
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                    itemCount: brands.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 4),
+                    itemBuilder: (context, index) {
+                      final brand = brands[index];
+                      final isSelected = _selectedBrand?.id == brand.id;
+
+                      return Material(
+                        color: isSelected
+                            ? AppColors.primaryLight.withValues(alpha: 0.45)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(14),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => Navigator.of(dialogContext).pop(brand),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                            child: Row(
+                              children: [
+                                _buildBrandLogoBox(brand),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Text(
+                                    brand.displayName,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight:
+                                          isSelected ? FontWeight.bold : FontWeight.w600,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                if (isSelected)
+                                  const Icon(
+                                    Icons.check_circle_rounded,
+                                    color: AppColors.primary,
+                                    size: 20,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (picked != null && mounted) {
+      setState(() => _selectedBrand = picked);
+      fieldState.didChange(picked);
+    }
+  }
+
+  Widget _buildBrandPickerField() {
     final isBank = _selectedType == 'bank';
     final label = isBank ? 'Pilih Bank' : 'Pilih E-Wallet';
 
-    return DropdownButtonFormField<WalletBrand>(
-      key: ValueKey('brand_dropdown_$_selectedType'),
+    return FormField<WalletBrand>(
+      key: ValueKey('brand_picker_$_selectedType'),
       initialValue: _selectedBrand,
-      isExpanded: true,
-      decoration: _buildFieldDecoration(
-        labelText: label,
-        prefixIcon: isBank ? Icons.account_balance_rounded : Icons.phone_android_rounded,
-      ),
-      icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textSecondary),
-      dropdownColor: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      items: brands.map((brand) {
-        return DropdownMenuItem<WalletBrand>(
-          value: brand,
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 26,
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Image.asset(
-                  brand.logoAsset,
-                  fit: BoxFit.contain,
-                  cacheWidth: 160,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                brand.displayName,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ],
-          ),
-        );
-      }).toList(),
-      onChanged: (brand) {
-        setState(() => _selectedBrand = brand);
-      },
       validator: (val) {
         if (val == null) {
           return isBank ? 'Pilih bank terlebih dahulu' : 'Pilih e-wallet terlebih dahulu';
         }
         return null;
       },
+      builder: (fieldState) {
+        final hasError = fieldState.hasError;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => _showBrandPickerDialog(fieldState),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceVariant,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: hasError ? AppColors.danger : AppColors.border.withValues(alpha: 0.6),
+                    width: hasError ? 1.5 : 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      isBank ? Icons.account_balance_rounded : Icons.phone_android_rounded,
+                      color: AppColors.primary,
+                      size: 22,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _selectedBrand != null
+                          ? Row(
+                              children: [
+                                _buildBrandLogoBox(_selectedBrand!),
+                                const SizedBox(width: 12),
+                                Text(
+                                  _selectedBrand!.displayName,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Text(
+                              label,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                    ),
+                    const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: AppColors.textSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (hasError) ...[
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Text(
+                  fieldState.errorText!,
+                  style: const TextStyle(fontSize: 12, color: AppColors.danger),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildAutoCashBadge() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      decoration: BoxDecoration(
+        color: AppColors.primaryLight.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.08),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.payments_rounded, color: AppColors.primaryDark, size: 15),
+                SizedBox(width: 6),
+                Text(
+                  'Cash/Tunai',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text(
+              'Otomatis disimpan sebagai Cash/Tunai',
+              style: TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildKeypadAmountField({
+    required String fieldKey,
+    required String label,
+    required String rawValue,
+  }) {
+    final isActive = _activeKeypadField == fieldKey;
+    final amount = double.tryParse(rawValue) ?? 0.0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        GestureDetector(
+          key: ValueKey('keypad_field_$fieldKey'),
+          onTap: () => _toggleKeypad(fieldKey),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              color: isActive
+                  ? AppColors.primaryLight.withValues(alpha: 0.5)
+                  : AppColors.surfaceVariant,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isActive ? AppColors.primary : AppColors.border,
+                width: 1.5,
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      CurrencyFormatter.format(amount),
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      isActive
+                          ? 'Ketuk untuk sembunyikan keypad'
+                          : 'Ketuk untuk isi nominal via keypad',
+                      style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                    ),
+                  ],
+                ),
+                Icon(
+                  isActive ? Icons.keyboard_hide_rounded : Icons.dialpad_rounded,
+                  color: AppColors.primary,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (isActive) ...[
+          const SizedBox(height: 12),
+          CustomNumericKeypad(
+            onKeyPressed: _onDigitPressed,
+            onBackspace: _onBackspacePressed,
+            showSubmitButton: false,
+          ),
+        ],
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final double currentBalance = double.tryParse(_balanceRaw) ?? 0.0;
-
     return Container(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.92,
@@ -288,9 +597,11 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
                             ),
                             onSelected: (selected) {
                               if (selected) {
+                                FocusScope.of(context).unfocus();
                                 setState(() {
                                   _selectedType = item['type'] as String;
                                   _selectedBrand = null;
+                                  _activeKeypadField = null;
                                 });
                               }
                             },
@@ -301,12 +612,18 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
 
                     const SizedBox(height: 18),
 
-                    // Brand Dropdown for Bank & E-Wallet, or Text Field for other types
-                    if (_usesBrandDropdown)
-                      _buildBrandDropdown()
+                    if (_usesAutoCashName)
+                      _buildAutoCashBadge()
+                    else if (_usesBrandDropdown)
+                      _buildBrandPickerField()
                     else
                       TextFormField(
                         controller: _nameController,
+                        onTap: () {
+                          if (_activeKeypadField != null) {
+                            setState(() => _activeKeypadField = null);
+                          }
+                        },
                         decoration: _buildFieldDecoration(
                           labelText: 'Nama Dompet / Akun',
                           hintText: 'Contoh: Dompet Harian, Tabungan Nikah',
@@ -322,84 +639,20 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
 
                     if (_selectedType == 'savings') ...[
                       const SizedBox(height: 18),
-                      TextFormField(
-                        controller: _targetController,
-                        keyboardType: TextInputType.number,
-                        decoration: _buildFieldDecoration(
-                          labelText: 'Target Tabungan (Opsional)',
-                          hintText: 'Contoh: 10.000.000',
-                          prefixIcon: Icons.track_changes_rounded,
-                        ),
+                      _buildKeypadAmountField(
+                        fieldKey: 'target',
+                        label: 'Target Tabungan (Opsional)',
+                        rawValue: _targetRaw,
                       ),
                     ],
 
                     const SizedBox(height: 18),
 
-                    // Saldo Awal Display (Interactive Custom Keypad)
-                    const Text(
-                      'Saldo Awal (Opsional)',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
-                      ),
+                    _buildKeypadAmountField(
+                      fieldKey: 'balance',
+                      label: 'Saldo Awal (Opsional)',
+                      rawValue: _balanceRaw,
                     ),
-                    const SizedBox(height: 8),
-                    GestureDetector(
-                      onTap: () {
-                        setState(() => _showKeypad = !_showKeypad);
-                      },
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                        decoration: BoxDecoration(
-                          color: _showKeypad
-                              ? AppColors.primaryLight.withValues(alpha: 0.5)
-                              : AppColors.surfaceVariant,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: _showKeypad ? AppColors.primary : AppColors.border,
-                            width: 1.5,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  CurrencyFormatter.format(currentBalance),
-                                  style: const TextStyle(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                                Text(
-                                  _showKeypad ? 'Ketuk untuk sembunyikan keypad' : 'Ketuk untuk isi saldo via keypad',
-                                  style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
-                                ),
-                              ],
-                            ),
-                            Icon(
-                              _showKeypad ? Icons.keyboard_hide_rounded : Icons.dialpad_rounded,
-                              color: AppColors.primary,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    // In-App Keypad for Saldo Awal
-                    if (_showKeypad) ...[
-                      const SizedBox(height: 12),
-                      CustomNumericKeypad(
-                        onKeyPressed: _onDigitPressed,
-                        onBackspace: _onBackspacePressed,
-                        showSubmitButton: false,
-                      ),
-                    ],
 
                     const SizedBox(height: 14),
 
