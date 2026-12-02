@@ -182,9 +182,17 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
       ));
     }
 
-    if (drafts.isNotEmpty) {
-      context.read<TransactionBloc>().add(CreateBatchTransactionsEvent(drafts));
+    if (drafts.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Buat dompet terlebih dahulu untuk menyimpan transaksi.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
     }
+
+    context.read<TransactionBloc>().add(CreateBatchTransactionsEvent(drafts));
 
     Navigator.of(context).pop();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -210,17 +218,23 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
         ));
   }
 
-  void _showEditTransactionModal(int index) {
+  Future<void> _showEditTransactionModal(int index) async {
     final item = _editableTransactions[index];
     final amountController = TextEditingController(text: item.amount.toInt().toString());
     final notesController = TextEditingController(text: item.notes);
     TransactionType selectedType = item.type;
-    String? selectedWalletId = item.resolvedWalletId ?? context.read<WalletBloc>().state.defaultWallet?.id;
-    String? selectedCategoryId = item.resolvedCategoryId;
-
     final wallets = context.read<WalletBloc>().state.wallets;
+    String? selectedWalletId = item.resolvedWalletId ?? context.read<WalletBloc>().state.defaultWallet?.id;
+    if (wallets.isNotEmpty &&
+        (selectedWalletId == null || !wallets.any((w) => w.id == selectedWalletId))) {
+      selectedWalletId = wallets.first.id;
+    } else if (wallets.isEmpty) {
+      selectedWalletId = null;
+    }
+    String? selectedCategoryId = item.resolvedCategoryId;
+    String? modalError;
 
-    SmoothModal.showSmoothBottomSheet(
+    await SmoothModal.showSmoothBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
@@ -234,197 +248,262 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
               (c) => c.type == selectedType.value,
             ).toList();
 
-            if (selectedCategoryId == null || !availableCategories.any((c) => c.id == selectedCategoryId)) {
-              selectedCategoryId = availableCategories.isNotEmpty ? availableCategories.first.id : null;
+            if (availableCategories.isEmpty) {
+              selectedCategoryId = null;
+            } else if (selectedCategoryId == null ||
+                !availableCategories.any((c) => c.id == selectedCategoryId)) {
+              selectedCategoryId = availableCategories.first.id;
             }
 
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+            return ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.85,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Edit Transaksi',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                      ),
-                      IconButton(
-                        onPressed: () => Navigator.of(modalCtx).pop(),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Tipe Transaksi
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ChoiceChip(
-                          label: const Center(child: Text('Pengeluaran')),
-                          selected: selectedType == TransactionType.expense,
-                          selectedColor: Colors.red.shade100,
-                          labelStyle: TextStyle(
-                            color: selectedType == TransactionType.expense ? Colors.red.shade900 : Colors.black87,
-                            fontWeight: FontWeight.bold,
-                          ),
-                          onSelected: (val) {
-                            if (val) {
-                              setModalState(() {
-                                selectedType = TransactionType.expense;
-                              });
-                            }
-                          },
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade300,
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ChoiceChip(
-                          label: const Center(child: Text('Pemasukan')),
-                          selected: selectedType == TransactionType.income,
-                          selectedColor: const Color(0xFF10B981).withValues(alpha: 0.2),
-                          labelStyle: TextStyle(
-                            color: selectedType == TransactionType.income ? const Color(0xFF047857) : Colors.black87,
-                            fontWeight: FontWeight.bold,
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Edit Transaksi',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          onSelected: (val) {
-                            if (val) {
-                              setModalState(() {
-                                selectedType = TransactionType.income;
-                              });
-                            }
-                          },
                         ),
+                        IconButton(
+                          onPressed: () => Navigator.of(modalCtx).pop(),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ],
+                    ),
+                    if (modalError != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        modalError!,
+                        style: const TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.w600),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 14),
+                    const SizedBox(height: 12),
 
-                  // Nominal
-                  TextField(
-                    controller: amountController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: 'Nominal (Rp)',
-                      prefixText: 'Rp ',
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    // Tipe Transaksi
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Center(child: Text('Pengeluaran')),
+                            selected: selectedType == TransactionType.expense,
+                            selectedColor: Colors.red.shade100,
+                            labelStyle: TextStyle(
+                              color: selectedType == TransactionType.expense ? Colors.red.shade900 : Colors.black87,
+                              fontWeight: FontWeight.bold,
+                            ),
+                            onSelected: (val) {
+                              if (val) {
+                                setModalState(() {
+                                  selectedType = TransactionType.expense;
+                                  selectedCategoryId = null;
+                                });
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Center(child: Text('Pemasukan')),
+                            selected: selectedType == TransactionType.income,
+                            selectedColor: const Color(0xFF10B981).withValues(alpha: 0.2),
+                            labelStyle: TextStyle(
+                              color: selectedType == TransactionType.income ? const Color(0xFF047857) : Colors.black87,
+                              fontWeight: FontWeight.bold,
+                            ),
+                            onSelected: (val) {
+                              if (val) {
+                                setModalState(() {
+                                  selectedType = TransactionType.income;
+                                  selectedCategoryId = null;
+                                });
+                              }
+                            },
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 12),
+                    const SizedBox(height: 14),
 
-                  // Catatan / Deskripsi
-                  TextField(
-                    controller: notesController,
-                    decoration: InputDecoration(
-                      labelText: 'Deskripsi / Catatan',
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Dropdown Dompet
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedWalletId,
-                    decoration: InputDecoration(
-                      labelText: 'Dompet / Akun',
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    items: wallets.map((w) {
-                      return DropdownMenuItem(
-                        value: w.id,
-                        child: Text(w.name),
-                      );
-                    }).toList(),
-                    onChanged: (val) {
-                      setModalState(() => selectedWalletId = val);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Dropdown Kategori
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedCategoryId,
-                    decoration: InputDecoration(
-                      labelText: 'Kategori',
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    items: availableCategories.map((c) {
-                      return DropdownMenuItem(
-                        value: c.id,
-                        child: Text(c.name),
-                      );
-                    }).toList(),
-                    onChanged: (val) {
-                      setModalState(() => selectedCategoryId = val);
-                    },
-                  ),
-                  const SizedBox(height: 18),
-
-                  // Tombol Simpan Perubahan
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () {
-                        final parsedAmount = double.tryParse(amountController.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? item.amount;
-                        final walletName = wallets.firstWhere((w) => w.id == selectedWalletId, orElse: () => wallets.first).name;
-                        final categoryName = availableCategories.firstWhere((c) => c.id == selectedCategoryId, orElse: () => availableCategories.first).name;
-
-                        setState(() {
-                          _editableTransactions[index] = item.copyWith(
-                            type: selectedType,
-                            amount: parsedAmount,
-                            notes: notesController.text.trim().isNotEmpty ? notesController.text.trim() : item.notes,
-                            resolvedWalletId: selectedWalletId,
-                            walletHint: walletName,
-                            resolvedCategoryId: selectedCategoryId,
-                            categoryHint: categoryName,
-                          );
-                        });
-                        Navigator.of(modalCtx).pop();
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF10B981),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    // Nominal
+                    TextField(
+                      controller: amountController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'Nominal (Rp)',
+                        prefixText: 'Rp ',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      child: const Text('Simpan Perubahan'),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 12),
+
+                    // Catatan / Deskripsi
+                    TextField(
+                      controller: notesController,
+                      decoration: InputDecoration(
+                        labelText: 'Deskripsi / Catatan',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Dropdown Dompet
+                    DropdownButtonFormField<String>(
+                      key: ValueKey('edit_wallet_${selectedWalletId ?? 'none'}'),
+                      initialValue: selectedWalletId,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: 'Dompet / Akun',
+                        hintText: wallets.isEmpty ? 'Belum ada dompet' : null,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      items: wallets.map((w) {
+                        return DropdownMenuItem(
+                          value: w.id,
+                          child: Text(w.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        );
+                      }).toList(),
+                      onChanged: wallets.isEmpty
+                          ? null
+                          : (val) {
+                              setModalState(() => selectedWalletId = val);
+                            },
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Dropdown Kategori
+                    DropdownButtonFormField<String>(
+                      key: ValueKey('edit_cat_${selectedType.value}_${selectedCategoryId ?? 'none'}'),
+                      initialValue: selectedCategoryId,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: 'Kategori',
+                        hintText: availableCategories.isEmpty ? 'Lainnya' : null,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      items: availableCategories.map((c) {
+                        return DropdownMenuItem(
+                          value: c.id,
+                          child: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        );
+                      }).toList(),
+                      onChanged: availableCategories.isEmpty
+                          ? null
+                          : (val) {
+                              setModalState(() => selectedCategoryId = val);
+                            },
+                    ),
+                    const SizedBox(height: 18),
+
+                    // Tombol Simpan Perubahan
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () {
+                          final parsedAmount =
+                              double.tryParse(amountController.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0.0;
+                          if (parsedAmount <= 0) {
+                            setModalState(() => modalError = 'Nominal harus lebih dari 0');
+                            return;
+                          }
+
+                          final walletName = wallets.isEmpty
+                              ? item.walletHint
+                              : wallets
+                                  .firstWhere(
+                                    (w) => w.id == selectedWalletId,
+                                    orElse: () => wallets.first,
+                                  )
+                                  .name;
+                          final categoryName = availableCategories.isEmpty
+                              ? item.categoryHint
+                              : availableCategories
+                                  .firstWhere(
+                                    (c) => c.id == selectedCategoryId,
+                                    orElse: () => availableCategories.first,
+                                  )
+                                  .name;
+
+                          setState(() {
+                            _editableTransactions[index] = item.copyWith(
+                              type: selectedType,
+                              amount: parsedAmount,
+                              notes: notesController.text.trim().isNotEmpty
+                                  ? notesController.text.trim()
+                                  : item.notes,
+                              resolvedWalletId: selectedWalletId,
+                              walletHint: walletName,
+                              resolvedCategoryId: selectedCategoryId,
+                              categoryHint: categoryName,
+                            );
+                          });
+                          Navigator.of(modalCtx).pop();
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF10B981),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        child: const Text('Simpan Perubahan'),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             );
           },
         );
       },
     );
+
+    amountController.dispose();
+    notesController.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final maxSheetHeight = MediaQuery.of(context).size.height * 0.9;
 
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
-      child: BlocBuilder<VoiceBloc, VoiceState>(
-        builder: (context, state) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxSheetHeight),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        padding: const EdgeInsets.only(
+          left: 20,
+          right: 20,
+          top: 20,
+          bottom: 24,
+        ),
+        child: SingleChildScrollView(
+          child: BlocBuilder<VoiceBloc, VoiceState>(
+            builder: (context, state) {
           return Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -443,34 +522,41 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
 
               // Header
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: Image.asset(
-                          'assets/images/app_icon.png',
-                          width: 28,
-                          height: 28,
-                          fit: BoxFit.cover,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: Image.asset(
+                            'assets/images/app_icon.png',
+                            width: 28,
+                            height: 28,
+                            fit: BoxFit.cover,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      const Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '+UangMu Voice AI',
-                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.black87),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '+UangMu Voice AI',
+                                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.black87),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                'Bicara bebas, AI yang catat otomatis',
+                                style: TextStyle(fontSize: 11, color: Colors.black54),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
                           ),
-                          Text(
-                            'Bicara bebas, AI yang catat otomatis',
-                            style: TextStyle(fontSize: 11, color: Colors.black54),
-                          ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ),
                   IconButton(
                     onPressed: _openApiKeySettings,
@@ -495,7 +581,9 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
               ],
             ],
           );
-        },
+            },
+          ),
+        ),
       ),
     );
   }
@@ -660,9 +748,13 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                 children: [
                   Icon(Icons.keyboard_outlined, size: 16, color: Color(0xFF10B981)),
                   SizedBox(width: 6),
-                  Text(
-                    'Perintahkan melalui teks:',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black87),
+                  Expanded(
+                    child: Text(
+                      'Perintahkan melalui teks:',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black87),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ],
               ),
@@ -727,9 +819,13 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              'Mendengarkan... ($minutes:$seconds)',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.red),
+            Flexible(
+              child: Text(
+                'Mendengarkan... ($minutes:$seconds)',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.red),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ],
         ),
@@ -760,25 +856,29 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            OutlinedButton.icon(
-              onPressed: _cancelRecording,
-              icon: const Icon(Icons.close_rounded, size: 18),
-              label: const Text('Batal'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.grey.shade700,
-                side: BorderSide(color: Colors.grey.shade300),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            Flexible(
+              child: OutlinedButton.icon(
+                onPressed: _cancelRecording,
+                icon: const Icon(Icons.close_rounded, size: 18),
+                label: const Text('Batal', maxLines: 1, overflow: TextOverflow.ellipsis),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.grey.shade700,
+                  side: BorderSide(color: Colors.grey.shade300),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
               ),
             ),
-            const SizedBox(width: 16),
-            ElevatedButton.icon(
-              onPressed: _stopRecording,
-              icon: const Icon(Icons.check_rounded, size: 18),
-              label: const Text('Selesai Bicara'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF10B981),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            const SizedBox(width: 12),
+            Flexible(
+              child: ElevatedButton.icon(
+                onPressed: _stopRecording,
+                icon: const Icon(Icons.check_rounded, size: 18),
+                label: const Text('Selesai Bicara', maxLines: 1, overflow: TextOverflow.ellipsis),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF10B981),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
               ),
             ),
           ],
@@ -864,9 +964,13 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                 child: const Icon(Icons.smart_toy_rounded, color: Colors.white, size: 16),
               ),
               const SizedBox(width: 8),
-              const Text(
-                'Jawaban Asisten Keuangan:',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              const Expanded(
+                child: Text(
+                  'Jawaban Asisten Keuangan:',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),
@@ -906,9 +1010,13 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              '${_editableTransactions.length} Transaksi Terdeteksi',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+            Expanded(
+              child: Text(
+                '${_editableTransactions.length} Transaksi Terdeteksi',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             TextButton.icon(
               onPressed: () => context.read<VoiceBloc>().add(const ResetVoiceEvent()),
@@ -1073,9 +1181,13 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
             children: [
               Icon(Icons.record_voice_over_rounded, size: 16, color: Color(0xFF10B981)),
               SizedBox(width: 6),
-              Text(
-                'Transkrip Suara (Ketuk untuk edit teks):',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.black87),
+              Expanded(
+                child: Text(
+                  'Transkrip Suara (Ketuk untuk edit teks):',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.black87),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),
