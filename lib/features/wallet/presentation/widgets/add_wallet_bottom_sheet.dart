@@ -47,7 +47,6 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
     {'type': 'bank', 'label': 'Bank', 'icon': Icons.account_balance_rounded},
     {'type': 'ewallet', 'label': 'E-Wallet', 'icon': Icons.phone_android_rounded},
     {'type': 'savings', 'label': 'Tabungan', 'icon': Icons.savings_rounded},
-    {'type': 'investment', 'label': 'Investasi', 'icon': Icons.trending_up_rounded},
   ];
 
   @override

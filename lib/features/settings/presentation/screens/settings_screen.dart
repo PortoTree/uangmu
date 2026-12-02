@@ -214,173 +214,200 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ),
                             ),
                             Switch(
+                              key: const ValueKey('settings_byok_switch'),
                               value: _isByokEnabled,
                               activeThumbColor: theme.colorScheme.primary,
                               onChanged: (val) {
-                                setState(() => _isByokEnabled = val);
+                                setState(() {
+                                  _isByokEnabled = val;
+                                  if (!val) {
+                                    _testResult = null;
+                                  }
+                                });
                                 widget.settingsRepository.setByokEnabled(val);
                               },
                             ),
                           ],
                         ),
-                        const SizedBox(height: 16),
-                        const Divider(height: 1),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'Masukkan Gemini API Key pribadi kamu dari Google AI Studio. Kunci disimpan terenkripsi di perangkat kamu (Secure Storage).',
-                          style: TextStyle(fontSize: 13, color: Colors.black54, height: 1.4),
-                        ),
-                        const SizedBox(height: 14),
-                        TextField(
-                          controller: _keyController,
-                          obscureText: _isObscured,
-                          decoration: InputDecoration(
-                            hintText: 'AIzaSy...',
-                            filled: true,
-                            fillColor: const Color(0xFFF3F4F6),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide.none,
-                            ),
-                            prefixIcon: const Icon(Icons.vpn_key_outlined, size: 20),
-                            suffixIcon: IconButton(
-                              icon: Icon(_isObscured ? Icons.visibility_off : Icons.visibility, size: 20),
-                              onPressed: () => setState(() => _isObscured = !_isObscured),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Test Status Banner
-                        if (_testResult != null) ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                            decoration: BoxDecoration(
-                              color: _testSuccess ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: _testSuccess ? const Color(0xFFA7F3D0) : const Color(0xFFFECACA),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  _testSuccess ? Icons.check_circle_rounded : Icons.error_outline_rounded,
-                                  color: _testSuccess ? const Color(0xFF059669) : Colors.red,
-                                  size: 18,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    _testResult!,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: _testSuccess ? const Color(0xFF065F46) : Colors.red.shade900,
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: _isByokEnabled
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const SizedBox(height: 16),
+                                    const Divider(height: 1),
+                                    const SizedBox(height: 16),
+                                    const Text(
+                                      'Masukkan Gemini API Key pribadi kamu dari Google AI Studio. Kunci disimpan terenkripsi di perangkat kamu (Secure Storage).',
+                                      style: TextStyle(fontSize: 13, color: Colors.black54, height: 1.4),
                                     ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                        ],
+                                    const SizedBox(height: 14),
+                                    TextField(
+                                      key: const ValueKey('settings_api_key_field'),
+                                      controller: _keyController,
+                                      obscureText: _isObscured,
+                                      decoration: InputDecoration(
+                                        hintText: 'AIzaSy...',
+                                        filled: true,
+                                        fillColor: const Color(0xFFF3F4F6),
+                                        border: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(14),
+                                          borderSide: BorderSide.none,
+                                        ),
+                                        prefixIcon: const Icon(Icons.vpn_key_outlined, size: 20),
+                                        suffixIcon: IconButton(
+                                          icon: Icon(_isObscured ? Icons.visibility_off : Icons.visibility, size: 20),
+                                          onPressed: () => setState(() => _isObscured = !_isObscured),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 14),
 
-                        // Action Buttons
-                        Row(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: ElevatedButton.icon(
-                                onPressed: _saveKey,
-                                icon: const Icon(Icons.save_rounded, size: 18),
-                                label: const Text('Simpan Kunci'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: theme.colorScheme.primary,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(vertical: 14),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
+                                    // Test Status Banner
+                                    if (_testResult != null) ...[
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                        decoration: BoxDecoration(
+                                          color: _testSuccess ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2),
+                                          borderRadius: BorderRadius.circular(12),
+                                          border: Border.all(
+                                            color: _testSuccess ? const Color(0xFFA7F3D0) : const Color(0xFFFECACA),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              _testSuccess ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+                                              color: _testSuccess ? const Color(0xFF059669) : Colors.red,
+                                              size: 18,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                _testResult!,
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: _testSuccess ? const Color(0xFF065F46) : Colors.red.shade900,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: 14),
+                                    ],
+
+                                    // Action Buttons
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          flex: 3,
+                                          child: ElevatedButton.icon(
+                                            onPressed: _saveKey,
+                                            icon: const Icon(Icons.save_rounded, size: 18),
+                                            label: const Text('Simpan Kunci'),
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: theme.colorScheme.primary,
+                                              foregroundColor: Colors.white,
+                                              padding: const EdgeInsets.symmetric(vertical: 14),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius: BorderRadius.circular(14),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          flex: 2,
+                                          child: OutlinedButton.icon(
+                                            onPressed: _isTesting ? null : _testConnection,
+                                            icon: _isTesting
+                                                ? const SizedBox(
+                                                    width: 14,
+                                                    height: 14,
+                                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                                  )
+                                                : const Icon(Icons.network_check_rounded, size: 18),
+                                            label: Text(_isTesting ? 'Cek...' : 'Tes AI'),
+                                            style: OutlinedButton.styleFrom(
+                                              foregroundColor: theme.colorScheme.primary,
+                                              side: BorderSide(color: theme.colorScheme.primary.withValues(alpha: 0.5)),
+                                              padding: const EdgeInsets.symmetric(vertical: 14),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius: BorderRadius.circular(14),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        if (_hasSavedKey) ...[
+                                          const SizedBox(width: 6),
+                                          IconButton(
+                                            onPressed: _clearKey,
+                                            icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
+                                            tooltip: 'Hapus Kunci',
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ],
+                                )
+                              : const Padding(
+                                  padding: EdgeInsets.only(top: 12),
+                                  child: Text(
+                                    'Aktifkan toggle di atas untuk menampilkan kolom Gemini API Key.',
+                                    style: TextStyle(fontSize: 12, color: Colors.black54),
                                   ),
                                 ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              flex: 2,
-                              child: OutlinedButton.icon(
-                                onPressed: _isTesting ? null : _testConnection,
-                                icon: _isTesting
-                                    ? const SizedBox(
-                                        width: 14,
-                                        height: 14,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      )
-                                    : const Icon(Icons.network_check_rounded, size: 18),
-                                label: Text(_isTesting ? 'Cek...' : 'Tes AI'),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: theme.colorScheme.primary,
-                                  side: BorderSide(color: theme.colorScheme.primary.withValues(alpha: 0.5)),
-                                  padding: const EdgeInsets.symmetric(vertical: 14),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  if (_isByokEnabled) ...[
+                    const SizedBox(height: 24),
+
+                    // Info Cara Mendapatkan API Key
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFF6FF),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFBFDBFE)),
+                      ),
+                      child: const Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.info_outline_rounded, color: Color(0xFF2563EB), size: 20),
+                              SizedBox(width: 8),
+                              Text(
+                                'Cara Mendapatkan Kunci Gemini Gratis:',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF1E40AF),
+                                  fontSize: 13,
                                 ),
-                              ),
-                            ),
-                            if (_hasSavedKey) ...[
-                              const SizedBox(width: 6),
-                              IconButton(
-                                onPressed: _clearKey,
-                                icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
-                                tooltip: 'Hapus Kunci',
                               ),
                             ],
-                          ],
-                        ),
-                      ],
+                          ),
+                          SizedBox(height: 8),
+                          Text(
+                            '1. Buka aistudio.google.com di browser laptop/HP kamu.\n'
+                            '2. Login dengan akun Google kamu.\n'
+                            '3. Klik tombol "Get API key" -> "Create API key".\n'
+                            '4. Salin kunci dan tempelkan pada kolom di atas.\n'
+                            '5. Klik "Tes AI" untuk memastikan koneksi aktif.',
+                            style: TextStyle(fontSize: 12, color: Color(0xFF1E3A8A), height: 1.5),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  // Info Cara Mendapatkan API Key
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFBFDBFE)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Row(
-                          children: [
-                            Icon(Icons.info_outline_rounded, color: Color(0xFF2563EB), size: 20),
-                            SizedBox(width: 8),
-                            Text(
-                              'Cara Mendapatkan Kunci Gemini Gratis:',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF1E40AF),
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          '1. Buka aistudio.google.com di browser laptop/HP kamu.\n'
-                          '2. Login dengan akun Google kamu.\n'
-                          '3. Klik tombol "Get API key" -> "Create API key".\n'
-                          '4. Salin kunci dan tempelkan pada kolom di atas.\n'
-                          '5. Klik "Tes AI" untuk memastikan koneksi aktif.',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF1E3A8A), height: 1.5),
-                        ),
-                      ],
-                    ),
-                  ),
+                  ],
                 ],
               ),
             ),

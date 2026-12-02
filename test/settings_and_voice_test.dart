@@ -1,0 +1,180 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:uangmu/features/category/domain/models/category_model.dart';
+import 'package:uangmu/features/category/domain/repositories/category_repository.dart';
+import 'package:uangmu/features/settings/domain/repositories/settings_repository.dart';
+import 'package:uangmu/features/settings/presentation/screens/settings_screen.dart';
+import 'package:uangmu/features/voice/data/services/audio_recording_service.dart';
+import 'package:uangmu/features/voice/data/services/gemini_voice_service.dart';
+import 'package:uangmu/features/voice/domain/services/voice_parsing_service.dart';
+import 'package:uangmu/features/voice/presentation/bloc/voice_bloc.dart';
+import 'package:uangmu/features/voice/presentation/widgets/voice_assistant_bottom_sheet.dart';
+
+class _FakeSettingsRepository implements SettingsRepository {
+  String? _apiKey;
+  bool _byokEnabled;
+
+  _FakeSettingsRepository({String? apiKey, bool byokEnabled = true})
+      : _apiKey = apiKey,
+        _byokEnabled = byokEnabled;
+
+  @override
+  Future<void> clearGeminiApiKey() async => _apiKey = null;
+
+  @override
+  Future<String?> getGeminiApiKey() async => _apiKey;
+
+  @override
+  Future<bool> isByokEnabled() async => _byokEnabled;
+
+  @override
+  Future<void> saveGeminiApiKey(String apiKey) async => _apiKey = apiKey;
+
+  @override
+  Future<void> setByokEnabled(bool enabled) async => _byokEnabled = enabled;
+}
+
+class _FakeCategoryRepository implements CategoryRepository {
+  @override
+  Future<List<CategoryModel>> getCategories(String type) async => const [];
+
+  @override
+  Stream<List<CategoryModel>> watchCategories(String type) =>
+      Stream.value(const []);
+
+  @override
+  Future<CategoryModel> createCustomCategory({
+    required String name,
+    required String type,
+    String? icon,
+  }) async =>
+      CategoryModel(
+        id: 'cat_1',
+        name: name,
+        type: type,
+        icon: icon ?? 'category',
+        isCustom: true,
+        createdAt: DateTime(2026),
+      );
+
+  @override
+  Future<CategoryModel?> findCategoryByKeyword(String keyword, String type) async =>
+      null;
+
+  @override
+  Future<void> initDefaultCategories() async {}
+}
+
+class _FakeAudioRecordingService implements AudioRecordingService {
+  @override
+  Future<void> cancelRecording() async {}
+  @override
+  Future<bool> hasPermission() async => true;
+  @override
+  Future<bool> isRecording() async => false;
+  @override
+  Future<void> startRecording(String path) async {}
+  @override
+  Future<String?> stopRecording() async => null;
+}
+
+void main() {
+  testWidgets('SettingsScreen hides API key input and guide when toggle is unchecked', (WidgetTester tester) async {
+    final settingsRepo = _FakeSettingsRepository(byokEnabled: true);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(settingsRepository: settingsRepo),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('settings_api_key_field')), findsOneWidget);
+    expect(find.text('Simpan Kunci'), findsOneWidget);
+    expect(find.text('Cara Mendapatkan Kunci Gemini Gratis:'), findsOneWidget);
+
+    // Toggle OFF -> API key field and guide disappear
+    await tester.tap(find.byKey(const ValueKey('settings_byok_switch')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('settings_api_key_field')), findsNothing);
+    expect(find.text('Simpan Kunci'), findsNothing);
+    expect(find.text('Cara Mendapatkan Kunci Gemini Gratis:'), findsNothing);
+
+    // Toggle ON -> API key field and guide reappear
+    await tester.tap(find.byKey(const ValueKey('settings_byok_switch')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('settings_api_key_field')), findsOneWidget);
+    expect(find.text('Simpan Kunci'), findsOneWidget);
+    expect(find.text('Cara Mendapatkan Kunci Gemini Gratis:'), findsOneWidget);
+  });
+
+  testWidgets('VoiceAssistantBottomSheet warns when Gemini API key is missing', (WidgetTester tester) async {
+    final missingKeyRepo = _FakeSettingsRepository(apiKey: null, byokEnabled: true);
+    final parsingService = VoiceParsingService();
+    final voiceService = GeminiVoiceService(
+      settingsRepository: missingKeyRepo,
+      parsingService: parsingService,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RepositoryProvider<CategoryRepository>.value(
+          value: _FakeCategoryRepository(),
+          child: BlocProvider(
+            create: (_) => VoiceBloc(
+              recordingService: _FakeAudioRecordingService(),
+              geminiVoiceService: voiceService,
+            ),
+            child: Scaffold(
+              body: VoiceAssistantBottomSheet(
+                settingsRepository: missingKeyRepo,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byKey(const ValueKey('voice_missing_key_notice')), findsOneWidget);
+    expect(find.text('Gemini API Key Belum Diisi'), findsOneWidget);
+    expect(find.text('Ketuk untuk Mulai Bicara'), findsNothing);
+  });
+
+  testWidgets('VoiceAssistantBottomSheet enables mic when Gemini API key is set', (WidgetTester tester) async {
+    final validRepo = _FakeSettingsRepository(apiKey: 'AIzaSyTest123456', byokEnabled: true);
+    final parsingService = VoiceParsingService();
+    final voiceService = GeminiVoiceService(
+      settingsRepository: validRepo,
+      parsingService: parsingService,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RepositoryProvider<CategoryRepository>.value(
+          value: _FakeCategoryRepository(),
+          child: BlocProvider(
+            create: (_) => VoiceBloc(
+              recordingService: _FakeAudioRecordingService(),
+              geminiVoiceService: voiceService,
+            ),
+            child: Scaffold(
+              body: VoiceAssistantBottomSheet(
+                settingsRepository: validRepo,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byKey(const ValueKey('voice_missing_key_notice')), findsNothing);
+    expect(find.text('Ketuk untuk Mulai Bicara'), findsOneWidget);
+  });
+}

@@ -42,16 +42,52 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   final _textFocusNode = FocusNode();
   List<ParsedTransactionItem> _editableTransactions = [];
   ParsedVoiceResult? _lastLoadedResult;
+  bool _isCheckingApiKey = true;
+  bool _isByokEnabled = true;
+  bool _hasApiKey = false;
+
+  bool get _isApiKeyReady => _isByokEnabled && _hasApiKey;
 
   @override
   void initState() {
     super.initState();
     _loadAllCategories();
-    if (widget.initialMode == 'text') {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _textFocusNode.requestFocus();
-      });
+    _checkApiKeyStatus();
+  }
+
+  @override
+  void didUpdateWidget(covariant VoiceAssistantBottomSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.settingsRepository != widget.settingsRepository) {
+      _checkApiKeyStatus();
     }
+  }
+
+  Future<void> _checkApiKeyStatus() async {
+    final byok = await widget.settingsRepository.isByokEnabled();
+    final key = await widget.settingsRepository.getGeminiApiKey();
+    final hasKey = key != null && key.trim().isNotEmpty;
+    if (mounted) {
+      setState(() {
+        _isByokEnabled = byok;
+        _hasApiKey = hasKey;
+        _isCheckingApiKey = false;
+      });
+      if (widget.initialMode == 'text' && byok && hasKey) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _textFocusNode.requestFocus();
+        });
+      }
+    }
+  }
+
+  Future<void> _openApiKeySettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SettingsScreen(settingsRepository: widget.settingsRepository),
+      ),
+    );
+    await _checkApiKeyStatus();
   }
 
   @override
@@ -437,13 +473,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                     ],
                   ),
                   IconButton(
-                    onPressed: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => SettingsScreen(settingsRepository: widget.settingsRepository),
-                        ),
-                      );
-                    },
+                    onPressed: _openApiKeySettings,
                     icon: const Icon(Icons.settings_outlined, color: Colors.grey),
                     tooltip: 'Pengaturan Kunci AI',
                   ),
@@ -471,6 +501,90 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   }
 
   Widget _buildInitialView(ThemeData theme) {
+    if (_isCheckingApiKey) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 32),
+        child: Center(
+          child: CircularProgressIndicator(color: Color(0xFF10B981)),
+        ),
+      );
+    }
+
+    if (!_isApiKeyReady) {
+      return Container(
+        key: const ValueKey('voice_missing_key_notice'),
+        width: double.infinity,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFFBEB),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFFFCD34D)),
+        ),
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF3C7),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.vpn_key_outlined,
+                color: Color(0xFFD97706),
+                size: 30,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              _isByokEnabled
+                  ? 'Gemini API Key Belum Diisi'
+                  : 'Gemini API Key Belum Diaktifkan',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF92400E),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _isByokEnabled
+                  ? 'Silakan isi Gemini API Key terlebih dahulu di Pengaturan untuk menggunakan fitur Asisten AI agar tidak terjadi error.'
+                  : 'Silakan aktifkan dan isi Gemini API Key di Pengaturan terlebih dahulu untuk menggunakan fitur Asisten AI.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13,
+                color: Color(0xFF78350F),
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                key: const ValueKey('voice_open_settings_button'),
+                onPressed: _openApiKeySettings,
+                icon: const Icon(Icons.settings_rounded, size: 18),
+                label: const Text(
+                  'Atur API Key Sekarang',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFD97706),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Column(
       children: [
         const Text(
@@ -547,7 +661,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                   Icon(Icons.keyboard_outlined, size: 16, color: Color(0xFF10B981)),
                   SizedBox(width: 6),
                   Text(
-                    'Input Teks (Pengganti Suara):',
+                    'Perintahkan melalui teks:',
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black87),
                   ),
                 ],
@@ -708,13 +822,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
         const SizedBox(height: 20),
         if (error.isKeyMissing)
           ElevatedButton.icon(
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => SettingsScreen(settingsRepository: widget.settingsRepository),
-                ),
-              );
-            },
+            onPressed: _openApiKeySettings,
             icon: const Icon(Icons.key_rounded, size: 18),
             label: const Text('Buka Pengaturan API Key'),
             style: ElevatedButton.styleFrom(

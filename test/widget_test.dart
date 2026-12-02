@@ -168,6 +168,16 @@ void main() {
       expect(find.text('Investasi'), findsOneWidget);
       expect(find.text('Kategori'), findsNothing);
 
+      // All 4 menus have red info icon; tapping shows "Coming soon" popup without navigating away
+      expect(find.byKey(const ValueKey('menu_info_kalkulator')), findsOneWidget);
+      expect(find.byKey(const ValueKey('menu_info_pengingat')), findsOneWidget);
+      expect(find.byKey(const ValueKey('menu_info_patungan')), findsOneWidget);
+      expect(find.byKey(const ValueKey('menu_info_investasi')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('menu_info_kalkulator')));
+      await tester.pump();
+      expect(find.text('Coming soon'), findsOneWidget);
+      expect(find.byKey(const ValueKey('home_quick_menu_card')), findsOneWidget);
+
       // Tap Patungan shortcut -> opens PatunganScreen and splits bill accurately
       await tester.tap(find.text('Patungan'));
       await tester.pumpAndSettle();
@@ -254,12 +264,14 @@ void main() {
       expect(find.text('Catat Transaksi Manual'), findsOneWidget);
       expect(find.text('Perintah Suara [AI ✨]'), findsNothing);
 
-      // Close manual sheet and tap floating AI assistant button -> opens VoiceAssistantBottomSheet
+      // Close manual sheet and tap floating AI assistant button -> opens VoiceAssistantBottomSheet with missing API key notice
       await tester.tap(find.byIcon(Icons.close_rounded));
       await tester.pumpAndSettle();
       await tester.tap(assistantFinder);
       await tester.pumpAndSettle();
       expect(find.byType(VoiceAssistantBottomSheet), findsOneWidget);
+      expect(find.byKey(const ValueKey('voice_missing_key_notice')), findsOneWidget);
+      expect(find.byKey(const ValueKey('voice_open_settings_button')), findsOneWidget);
 
       await db.close();
     },

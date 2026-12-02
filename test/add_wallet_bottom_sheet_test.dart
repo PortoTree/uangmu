@@ -78,7 +78,8 @@ void main() {
     await tester.pumpWidget(_wrapSheet(repo));
     await tester.pumpAndSettle();
 
-    // Default 'Tunai' hides manual name field and shows Cash/Tunai badge
+    // Default 'Tunai' hides manual name field, shows Cash/Tunai badge, and hides removed 'Investasi' wallet type
+    expect(find.text('Investasi'), findsNothing);
     expect(find.text('Nama Dompet / Akun'), findsNothing);
     expect(find.text('Cash/Tunai'), findsOneWidget);
 

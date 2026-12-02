@@ -15,17 +15,143 @@ import '../../../wallet/presentation/widgets/add_wallet_bottom_sheet.dart';
 import '../../../wallet/presentation/widgets/wavy_stacked_wallets_widget.dart';
 
 class _QuickShortcutItem {
+  final String keyName;
   final IconData icon;
   final Color color;
   final String label;
   final WidgetBuilder screenBuilder;
 
   const _QuickShortcutItem({
+    required this.keyName,
     required this.icon,
     required this.color,
     required this.label,
     required this.screenBuilder,
   });
+}
+
+class _QuickMenuTile extends StatefulWidget {
+  final _QuickShortcutItem item;
+
+  const _QuickMenuTile({required this.item});
+
+  @override
+  State<_QuickMenuTile> createState() => _QuickMenuTileState();
+}
+
+class _QuickMenuTileState extends State<_QuickMenuTile> {
+  final GlobalKey<TooltipState> _tooltipKey = GlobalKey<TooltipState>();
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          HapticFeedback.lightImpact();
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: item.screenBuilder),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: item.color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Icon(
+                      item.icon,
+                      color: item.color,
+                      size: 24,
+                    ),
+                  ),
+                  Positioned(
+                    top: -5,
+                    right: -5,
+                    child: Tooltip(
+                      key: _tooltipKey,
+                      message: 'Coming soon',
+                      triggerMode: TooltipTriggerMode.manual,
+                      preferBelow: false,
+                      verticalOffset: 16,
+                      showDuration: const Duration(seconds: 2),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.textPrimary,
+                        borderRadius: BorderRadius.circular(10),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.18),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      textStyle: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      child: GestureDetector(
+                        key: ValueKey('menu_info_${item.keyName}'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          _tooltipKey.currentState?.ensureTooltipVisible();
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black12,
+                                blurRadius: 4,
+                                offset: Offset(0, 1),
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.info_rounded,
+                            color: AppColors.danger,
+                            size: 15,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                item.label,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class DashboardScreen extends StatelessWidget {
@@ -46,24 +172,28 @@ class DashboardScreen extends StatelessWidget {
 
   static final List<_QuickShortcutItem> _quickShortcuts = [
     _QuickShortcutItem(
+      keyName: 'kalkulator',
       icon: Icons.calculate_rounded,
       color: AppColors.primary,
       label: 'Kalkulator',
       screenBuilder: (_) => const CalculatorScreen(),
     ),
     _QuickShortcutItem(
+      keyName: 'pengingat',
       icon: Icons.alarm_rounded,
       color: const Color(0xFFF59E0B),
       label: 'Pengingat',
       screenBuilder: (_) => const ReminderScreen(),
     ),
     _QuickShortcutItem(
+      keyName: 'patungan',
       icon: Icons.groups_rounded,
       color: const Color(0xFF6366F1),
       label: 'Patungan',
       screenBuilder: (_) => const PatunganScreen(),
     ),
     _QuickShortcutItem(
+      keyName: 'investasi',
       icon: Icons.trending_up_rounded,
       color: const Color(0xFF10B981),
       label: 'Investasi',
@@ -287,51 +417,7 @@ class DashboardScreen extends StatelessWidget {
             children: [
               for (final item in _quickShortcuts)
                 Expanded(
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: item.screenBuilder),
-                        );
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color: item.color.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: Icon(
-                                item.icon,
-                                color: item.color,
-                                size: 24,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              item.label,
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimary,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+                  child: _QuickMenuTile(item: item),
                 ),
             ],
           ),
