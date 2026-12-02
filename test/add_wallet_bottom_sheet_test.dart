@@ -108,16 +108,24 @@ void main() {
     final triggerRect = tester.getRect(
       find.byKey(const ValueKey('brand_picker_bank')),
     );
+    final saldoTopBefore = tester.getTopLeft(
+      find.byKey(const ValueKey('keypad_field_balance')),
+    ).dy;
 
     await tester.tap(find.text('Pilih Bank'));
     await tester.pumpAndSettle();
 
-    // Must NOT open a modal Dialog; must attach directly below field with matching horizontal margins
+    // Must NOT open a modal Dialog AND must NOT push Saldo Awal downward; floats cleanly below trigger
     expect(find.byType(Dialog), findsNothing);
+    final saldoTopAfter = tester.getTopLeft(
+      find.byKey(const ValueKey('keypad_field_balance')),
+    ).dy;
+    expect(saldoTopAfter, equals(saldoTopBefore));
+
     final bcaItem = find.text('BCA');
     expect(bcaItem, findsOneWidget);
     final menuContainerRect = tester.getRect(
-      find.ancestor(of: bcaItem, matching: find.byType(SingleChildScrollView)).first,
+      find.byKey(const ValueKey('brand_dropdown_list_bank')),
     );
     expect(menuContainerRect.left, closeTo(triggerRect.left, 2.0));
     expect(menuContainerRect.right, closeTo(triggerRect.right, 2.0));
