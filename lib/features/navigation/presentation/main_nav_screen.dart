@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:uangmu/core/theme/app_colors.dart';
@@ -22,55 +23,12 @@ class MainNavigationScreen extends StatefulWidget {
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
-class _MainNavigationScreenState extends State<MainNavigationScreen>
-    with SingleTickerProviderStateMixin {
+class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _currentIndex = 0;
-  bool _isSpeedDialOpen = false;
-  late AnimationController _speedDialController;
-  late Animation<double> _expandAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _speedDialController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 250),
-    );
-    _expandAnimation = CurvedAnimation(
-      parent: _speedDialController,
-      curve: Curves.easeOutBack,
-    );
-  }
-
-  @override
-  void dispose() {
-    _speedDialController.dispose();
-    super.dispose();
-  }
-
-  void _toggleSpeedDial() {
-    HapticFeedback.mediumImpact();
-    setState(() {
-      _isSpeedDialOpen = !_isSpeedDialOpen;
-      if (_isSpeedDialOpen) {
-        _speedDialController.forward();
-      } else {
-        _speedDialController.reverse();
-      }
-    });
-  }
-
-  void _closeSpeedDial() {
-    if (_isSpeedDialOpen) {
-      setState(() {
-        _isSpeedDialOpen = false;
-        _speedDialController.reverse();
-      });
-    }
-  }
+  Offset? _assistantOffset;
 
   void _openAddTransactionManual() {
-    _closeSpeedDial();
+    HapticFeedback.mediumImpact();
     SmoothModal.showSmoothBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -80,7 +38,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   }
 
   void _openVoiceAssistant({String mode = 'voice'}) {
-    _closeSpeedDial();
+    HapticFeedback.lightImpact();
     SmoothModal.showSmoothBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -95,70 +53,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     );
   }
 
-  Widget _buildSpeedDialItem({
-    required IconData icon,
-    required String label,
-    required Color color,
-    required VoidCallback onTap,
-    required double offsetY,
-  }) {
-    return AnimatedBuilder(
-      animation: _expandAnimation,
-      builder: (context, child) {
-        final progress = _expandAnimation.value;
-        return Positioned(
-          bottom: 100 + (offsetY * progress),
-          child: Opacity(
-            opacity: progress.clamp(0.0, 1.0),
-            child: Transform.scale(
-              scale: 0.6 + (0.4 * progress),
-              child: GestureDetector(
-                onTap: onTap,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(30),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.12),
-                        blurRadius: 14,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                    border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.12),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(icon, color: color, size: 20),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        label,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   Widget _buildNavItem({
     required int index,
     required IconData icon,
@@ -170,7 +64,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
-          _closeSpeedDial();
           HapticFeedback.lightImpact();
           setState(() => _currentIndex = index);
         },
@@ -198,6 +91,80 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     );
   }
 
+  Widget _buildFloatingAssistant(BoxConstraints constraints) {
+    const double buttonSize = 64.0;
+    final mediaPadding = MediaQuery.of(context).padding;
+
+    final double minX = 12.0;
+    final double maxX = math.max(minX, constraints.maxWidth - buttonSize - 16.0);
+    final double minY = mediaPadding.top + 12.0;
+    final double maxY = math.max(
+      minY,
+      constraints.maxHeight - mediaPadding.bottom - 96.0 - buttonSize,
+    );
+
+    final Offset currentOffset = _assistantOffset == null
+        ? Offset(maxX, maxY)
+        : Offset(
+            _assistantOffset!.dx.clamp(minX, maxX),
+            _assistantOffset!.dy.clamp(minY, maxY),
+          );
+
+    return Positioned(
+      left: currentOffset.dx,
+      top: currentOffset.dy,
+      child: GestureDetector(
+        key: const ValueKey('floating_ai_assistant_button'),
+        behavior: HitTestBehavior.opaque,
+        onPanUpdate: (details) {
+          setState(() {
+            final base = _assistantOffset ?? currentOffset;
+            _assistantOffset = Offset(
+              (base.dx + details.delta.dx).clamp(minX, maxX),
+              (base.dy + details.delta.dy).clamp(minY, maxY),
+            );
+          });
+        },
+        onTap: () => _openVoiceAssistant(mode: 'voice'),
+        child: SizedBox(
+          width: buttonSize,
+          height: buttonSize,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              // Subtle shadow halo under the round character badge without clipping the bubble
+              Positioned(
+                right: 3,
+                bottom: 3,
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.22),
+                        blurRadius: 12,
+                        offset: const Offset(0, 5),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Image.asset(
+                'assets/images/asisten.webp',
+                width: buttonSize,
+                height: buttonSize,
+                fit: BoxFit.contain,
+                cacheWidth: 180,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final List<Widget> screens = [
@@ -213,138 +180,106 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: Stack(
-        alignment: Alignment.bottomCenter,
-        children: [
-          // Current Page
-          IndexedStack(
-            index: _currentIndex,
-            children: screens,
-          ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          return Stack(
+            alignment: Alignment.bottomCenter,
+            children: [
+              // Current Page
+              IndexedStack(
+                index: _currentIndex,
+                children: screens,
+              ),
 
-          // Speed-Dial Backdrop Overlay
-          if (_isSpeedDialOpen)
-            Positioned.fill(
-              child: GestureDetector(
-                onTap: _closeSpeedDial,
+              // Floating Curved Bottom Navigation Dock
+              SafeArea(
                 child: Container(
-                  color: Colors.black.withValues(alpha: 0.4),
-                ),
-              ),
-            ),
-
-          // Floating Speed-Dial Items
-          if (_isSpeedDialOpen) ...[
-            _buildSpeedDialItem(
-              icon: Icons.edit_note_rounded,
-              label: 'Catat Manual',
-              color: AppColors.primary,
-              offsetY: 130,
-              onTap: _openAddTransactionManual,
-            ),
-            _buildSpeedDialItem(
-              icon: Icons.mic_rounded,
-              label: 'Perintah Suara [AI ✨]',
-              color: const Color(0xFF10B981),
-              offsetY: 70,
-              onTap: () => _openVoiceAssistant(mode: 'voice'),
-            ),
-            _buildSpeedDialItem(
-              icon: Icons.keyboard_rounded,
-              label: 'Perintah Teks [AI ✨]',
-              color: const Color(0xFF8B5CF6),
-              offsetY: 10,
-              onTap: () => _openVoiceAssistant(mode: 'text'),
-            ),
-          ],
-
-          // Floating Curved Bottom Navigation Dock
-          SafeArea(
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              height: 68,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(34),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.08),
-                    blurRadius: 20,
-                    offset: const Offset(0, 6),
+                  margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  height: 68,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(34),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.08),
+                        blurRadius: 20,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  // Tab 0: Home
-                  _buildNavItem(
-                    index: 0,
-                    icon: Icons.home_outlined,
-                    activeIcon: Icons.home_rounded,
-                    label: 'Home',
-                  ),
-                  // Tab 1: Statistik
-                  _buildNavItem(
-                    index: 1,
-                    icon: Icons.donut_large_outlined,
-                    activeIcon: Icons.donut_large_rounded,
-                    label: 'Statistik',
-                  ),
+                  child: Row(
+                    children: [
+                      // Tab 0: Home
+                      _buildNavItem(
+                        index: 0,
+                        icon: Icons.home_outlined,
+                        activeIcon: Icons.home_rounded,
+                        label: 'Home',
+                      ),
+                      // Tab 1: Statistik
+                      _buildNavItem(
+                        index: 1,
+                        icon: Icons.donut_large_outlined,
+                        activeIcon: Icons.donut_large_rounded,
+                        label: 'Statistik',
+                      ),
 
-                  // Tab 2: Center (+) Action Button
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: _toggleSpeedDial,
-                      child: Container(
-                        height: 52,
-                        width: 52,
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [AppColors.primary, AppColors.primaryDark],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.primary.withValues(alpha: 0.4),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
+                      // Tab 2: Center (+) Action Button -> Direct Manual Entry
+                      Expanded(
+                        child: GestureDetector(
+                          key: const ValueKey('nav_add_manual_button'),
+                          onTap: _openAddTransactionManual,
+                          child: Container(
+                            height: 52,
+                            width: 52,
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [AppColors.primary, AppColors.primaryDark],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppColors.primary.withValues(alpha: 0.4),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                        child: AnimatedRotation(
-                          turns: _isSpeedDialOpen ? 0.125 : 0.0,
-                          duration: const Duration(milliseconds: 250),
-                          child: const Icon(
-                            Icons.add_rounded,
-                            color: Colors.white,
-                            size: 30,
+                            child: const Icon(
+                              Icons.add_rounded,
+                              color: Colors.white,
+                              size: 30,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
 
-                  // Tab 3: Menu
-                  _buildNavItem(
-                    index: 3,
-                    icon: Icons.grid_view_outlined,
-                    activeIcon: Icons.grid_view_rounded,
-                    label: 'Menu',
+                      // Tab 3: Menu
+                      _buildNavItem(
+                        index: 3,
+                        icon: Icons.grid_view_outlined,
+                        activeIcon: Icons.grid_view_rounded,
+                        label: 'Menu',
+                      ),
+                      // Tab 4: Pengaturan
+                      _buildNavItem(
+                        index: 4,
+                        icon: Icons.settings_outlined,
+                        activeIcon: Icons.settings_rounded,
+                        label: 'Pengaturan',
+                      ),
+                    ],
                   ),
-                  // Tab 4: Pengaturan
-                  _buildNavItem(
-                    index: 4,
-                    icon: Icons.settings_outlined,
-                    activeIcon: Icons.settings_rounded,
-                    label: 'Pengaturan',
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
-        ],
+
+              // Draggable Floating AI Assistant Button
+              _buildFloatingAssistant(constraints),
+            ],
+          );
+        },
       ),
     );
   }

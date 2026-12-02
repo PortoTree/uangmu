@@ -92,33 +92,37 @@ void main() {
     repo.dispose();
   });
 
-  testWidgets('Bank and E-Wallet open inset Dialog brand picker without manual text field', (WidgetTester tester) async {
+  testWidgets('Bank and E-Wallet open attached dropdown aligned to field without modal Dialog', (WidgetTester tester) async {
     final repo = FakeWalletRepository();
 
     await tester.pumpWidget(_wrapSheet(repo));
     await tester.pumpAndSettle();
 
-    // Tap 'Bank' chip -> inset picker button appears
+    // Tap 'Bank' chip -> attached brand picker field appears
     await tester.tap(find.text('Bank'));
     await tester.pumpAndSettle();
 
     expect(find.text('Nama Dompet / Akun'), findsNothing);
     expect(find.text('Pilih Bank'), findsOneWidget);
 
+    final triggerRect = tester.getRect(
+      find.byKey(const ValueKey('brand_picker_bank')),
+    );
+
     await tester.tap(find.text('Pilih Bank'));
     await tester.pumpAndSettle();
 
-    // Verify Dialog's inner Material card has horizontal inset margin (>= 24px from screen edges)
-    final dialogCardRect = tester.getRect(
-      find.descendant(
-        of: find.byType(Dialog),
-        matching: find.byType(Material),
-      ).first,
+    // Must NOT open a modal Dialog; must attach directly below field with matching horizontal margins
+    expect(find.byType(Dialog), findsNothing);
+    final bcaItem = find.text('BCA');
+    expect(bcaItem, findsOneWidget);
+    final menuContainerRect = tester.getRect(
+      find.ancestor(of: bcaItem, matching: find.byType(SingleChildScrollView)).first,
     );
-    expect(dialogCardRect.left, greaterThanOrEqualTo(24.0));
-    expect(dialogCardRect.right, lessThanOrEqualTo(800.0 - 24.0));
+    expect(menuContainerRect.left, closeTo(triggerRect.left, 2.0));
+    expect(menuContainerRect.right, closeTo(triggerRect.right, 2.0));
+    expect(menuContainerRect.top, closeTo(triggerRect.bottom, 4.0));
 
-    expect(find.text('BCA'), findsOneWidget);
     await tester.ensureVisible(find.text('Mandiri'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mandiri'));

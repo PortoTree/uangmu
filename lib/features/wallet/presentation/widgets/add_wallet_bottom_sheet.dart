@@ -18,9 +18,12 @@ class AddWalletBottomSheet extends StatefulWidget {
 class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
+  final LayerLink _brandDropdownLink = LayerLink();
+  final OverlayPortalController _brandDropdownController = OverlayPortalController();
 
   String _selectedType = 'cash';
   WalletBrand? _selectedBrand;
+  bool _isBrandMenuOpen = false;
   bool _isDefault = false;
   String _balanceRaw = '0';
   String _targetRaw = '0';
@@ -44,8 +47,18 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
     super.dispose();
   }
 
+  void _closeBrandMenu() {
+    if (_brandDropdownController.isShowing) {
+      _brandDropdownController.hide();
+    }
+    if (_isBrandMenuOpen && mounted) {
+      setState(() => _isBrandMenuOpen = false);
+    }
+  }
+
   void _toggleKeypad(String field) {
     FocusScope.of(context).unfocus();
+    _closeBrandMenu();
     setState(() {
       _activeKeypadField = (_activeKeypadField == field) ? null : field;
     });
@@ -156,118 +169,21 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
     );
   }
 
-  Future<void> _showBrandPickerDialog(
-    FormFieldState<WalletBrand> fieldState,
-  ) async {
+  void _toggleBrandMenu() {
     FocusScope.of(context).unfocus();
-    setState(() => _activeKeypadField = null);
-
-    final brands = WalletBrandCatalog.forType(_selectedType);
-    final isBank = _selectedType == 'bank';
-    final title = isBank ? 'Pilih Bank' : 'Pilih E-Wallet';
-
-    final picked = await showDialog<WalletBrand>(
-      context: context,
-      barrierColor: Colors.black38,
-      builder: (dialogContext) {
-        return Dialog(
-          backgroundColor: Colors.white,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(dialogContext).size.height * 0.6,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 12, 10),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () => Navigator.of(dialogContext).pop(),
-                        icon: const Icon(Icons.close_rounded, size: 20),
-                        color: AppColors.textSecondary,
-                      ),
-                    ],
-                  ),
-                ),
-                const Divider(height: 1),
-                Flexible(
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-                    itemCount: brands.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 4),
-                    itemBuilder: (context, index) {
-                      final brand = brands[index];
-                      final isSelected = _selectedBrand?.id == brand.id;
-
-                      return Material(
-                        color: isSelected
-                            ? AppColors.primaryLight.withValues(alpha: 0.45)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(14),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => Navigator.of(dialogContext).pop(brand),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                            child: Row(
-                              children: [
-                                _buildBrandLogoBox(brand),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Text(
-                                    brand.displayName,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight:
-                                          isSelected ? FontWeight.bold : FontWeight.w600,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                                if (isSelected)
-                                  const Icon(
-                                    Icons.check_circle_rounded,
-                                    color: AppColors.primary,
-                                    size: 20,
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-
-    if (picked != null && mounted) {
-      setState(() => _selectedBrand = picked);
-      fieldState.didChange(picked);
+    setState(() {
+      _activeKeypadField = null;
+      _isBrandMenuOpen = !_brandDropdownController.isShowing;
+    });
+    if (_brandDropdownController.isShowing) {
+      _brandDropdownController.hide();
+    } else {
+      _brandDropdownController.show();
     }
   }
 
   Widget _buildBrandPickerField() {
+    final brands = WalletBrandCatalog.forType(_selectedType);
     final isBank = _selectedType == 'bank';
     final label = isBank ? 'Pilih Bank' : 'Pilih E-Wallet';
 
@@ -282,75 +198,222 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
       },
       builder: (fieldState) {
         final hasError = fieldState.hasError;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => _showBrandPickerDialog(fieldState),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceVariant,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: hasError ? AppColors.danger : AppColors.border.withValues(alpha: 0.6),
-                    width: hasError ? 1.5 : 1,
-                  ),
-                ),
-                child: Row(
+        final borderColor = _isBrandMenuOpen
+            ? AppColors.primary
+            : (hasError ? AppColors.danger : AppColors.border.withValues(alpha: 0.6));
+
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final double fieldWidth = constraints.maxWidth;
+
+            return OverlayPortal(
+              controller: _brandDropdownController,
+              overlayChildBuilder: (overlayContext) {
+                return Stack(
                   children: [
-                    Icon(
-                      isBank ? Icons.account_balance_rounded : Icons.phone_android_rounded,
-                      color: AppColors.primary,
-                      size: 22,
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onTap: _closeBrandMenu,
+                      ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _selectedBrand != null
-                          ? Row(
-                              children: [
-                                _buildBrandLogoBox(_selectedBrand!),
-                                const SizedBox(width: 12),
-                                Text(
-                                  _selectedBrand!.displayName,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                              ],
-                            )
-                          : Text(
-                              label,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                color: AppColors.textSecondary,
-                                fontWeight: FontWeight.w500,
+                    CompositedTransformFollower(
+                      link: _brandDropdownLink,
+                      showWhenUnlinked: false,
+                      targetAnchor: Alignment.bottomLeft,
+                      followerAnchor: Alignment.topLeft,
+                      offset: const Offset(0, -1),
+                      child: SizedBox(
+                        width: fieldWidth,
+                        child: Material(
+                          color: Colors.white,
+                          elevation: 8,
+                          shadowColor: Colors.black.withValues(alpha: 0.14),
+                          borderRadius: const BorderRadius.vertical(
+                            bottom: Radius.circular(16),
+                          ),
+                          child: Container(
+                            constraints: const BoxConstraints(maxHeight: 240),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: const BorderRadius.vertical(
+                                bottom: Radius.circular(16),
+                              ),
+                              border: Border.all(
+                                color: AppColors.primary,
+                                width: 1.5,
                               ),
                             ),
-                    ),
-                    const Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      color: AppColors.textSecondary,
+                            child: ClipRRect(
+                              borderRadius: const BorderRadius.vertical(
+                                bottom: Radius.circular(14),
+                              ),
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 6,
+                                  horizontal: 8,
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    for (int index = 0; index < brands.length; index++) ...[
+                                      if (index > 0)
+                                        Divider(
+                                          height: 1,
+                                          color: AppColors.border.withValues(alpha: 0.5),
+                                        ),
+                                      Builder(
+                                        builder: (context) {
+                                          final brand = brands[index];
+                                          final isSelected = _selectedBrand?.id == brand.id;
+                                          return Material(
+                                            color: isSelected
+                                                ? AppColors.primaryLight.withValues(alpha: 0.45)
+                                                : Colors.transparent,
+                                            borderRadius: BorderRadius.circular(10),
+                                            child: InkWell(
+                                              borderRadius: BorderRadius.circular(10),
+                                              onTap: () {
+                                                setState(() => _selectedBrand = brand);
+                                                fieldState.didChange(brand);
+                                                _closeBrandMenu();
+                                              },
+                                              child: Padding(
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 10,
+                                                ),
+                                                child: Row(
+                                                  children: [
+                                                    _buildBrandLogoBox(brand),
+                                                    const SizedBox(width: 12),
+                                                    Expanded(
+                                                      child: Text(
+                                                        brand.displayName,
+                                                        style: TextStyle(
+                                                          fontSize: 14,
+                                                          fontWeight: isSelected
+                                                              ? FontWeight.bold
+                                                              : FontWeight.w600,
+                                                          color: AppColors.textPrimary,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    if (isSelected)
+                                                      const Icon(
+                                                        Icons.check_circle_rounded,
+                                                        color: AppColors.primary,
+                                                        size: 18,
+                                                      ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ],
-                ),
+                );
+              },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CompositedTransformTarget(
+                    link: _brandDropdownLink,
+                    child: InkWell(
+                      borderRadius: _isBrandMenuOpen
+                          ? const BorderRadius.vertical(top: Radius.circular(16))
+                          : BorderRadius.circular(16),
+                      onTap: _toggleBrandMenu,
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 14,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _isBrandMenuOpen
+                              ? Colors.white
+                              : AppColors.surfaceVariant,
+                          borderRadius: _isBrandMenuOpen
+                              ? const BorderRadius.vertical(top: Radius.circular(16))
+                              : BorderRadius.circular(16),
+                          border: Border.all(
+                            color: borderColor,
+                            width: (_isBrandMenuOpen || hasError) ? 1.5 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              isBank
+                                  ? Icons.account_balance_rounded
+                                  : Icons.phone_android_rounded,
+                              color: AppColors.primary,
+                              size: 22,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _selectedBrand != null
+                                  ? Row(
+                                      children: [
+                                        _buildBrandLogoBox(_selectedBrand!),
+                                        const SizedBox(width: 12),
+                                        Text(
+                                          _selectedBrand!.displayName,
+                                          style: const TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.textPrimary,
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : Text(
+                                      label,
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        color: AppColors.textSecondary,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                            ),
+                            AnimatedRotation(
+                              turns: _isBrandMenuOpen ? 0.5 : 0.0,
+                              duration: const Duration(milliseconds: 180),
+                              child: const Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (hasError && !_isBrandMenuOpen) ...[
+                    const SizedBox(height: 6),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 12),
+                      child: Text(
+                        fieldState.errorText!,
+                        style: const TextStyle(fontSize: 12, color: AppColors.danger),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-            ),
-            if (hasError) ...[
-              const SizedBox(height: 6),
-              Padding(
-                padding: const EdgeInsets.only(left: 12),
-                child: Text(
-                  fieldState.errorText!,
-                  style: const TextStyle(fontSize: 12, color: AppColors.danger),
-                ),
-              ),
-            ],
-          ],
+            );
+          },
         );
       },
     );
@@ -598,6 +661,7 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
                             onSelected: (selected) {
                               if (selected) {
                                 FocusScope.of(context).unfocus();
+                                _closeBrandMenu();
                                 setState(() {
                                   _selectedType = item['type'] as String;
                                   _selectedBrand = null;
