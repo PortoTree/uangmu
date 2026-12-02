@@ -49,6 +49,7 @@ class _FakeGeminiVoiceService extends GeminiVoiceService {
     String transcript, {
     required VoiceParsingContext context,
   }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
     return ParsedVoiceResult(
       rawTranscript: transcript,
       intent: VoiceIntent.recordTransaction,
@@ -220,13 +221,25 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 800));
 
+    // Sheet height should be tall (85% of 720dp = 612dp)
+    final sheetSize = tester.getSize(find.byType(VoiceAssistantBottomSheet));
+    expect(sheetSize.height, greaterThanOrEqualTo(580));
+
     // Send text to parse
     expect(find.byType(TextField), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Makan siang 25rb');
     await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pump();
+
+    // Immediately shows user chat bubble and typing indicator — never a spinner
+    expect(find.text('Makan siang 25rb'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    await tester.pump(const Duration(milliseconds: 50));
     await tester.pumpAndSettle();
 
-    expect(find.text('1 Transaksi Terdeteksi'), findsOneWidget);
+    expect(find.textContaining('1 transaksi'), findsOneWidget);
+    expect(find.text('Makan siang'), findsOneWidget);
 
     // Open Edit Transaksi modal
     await tester.tap(find.text('Makan siang'));
