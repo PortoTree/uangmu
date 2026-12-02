@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uangmu/core/theme/app_colors.dart';
 import 'package:uangmu/core/utils/currency_formatter.dart';
 import 'package:uangmu/core/widgets/custom_numeric_keypad.dart';
+import '../../domain/models/wallet_brand.dart';
 import '../bloc/wallet_bloc.dart';
 import '../bloc/wallet_event.dart';
 
@@ -20,9 +21,13 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
   final _targetController = TextEditingController();
 
   String _selectedType = 'cash';
+  WalletBrand? _selectedBrand;
   bool _isDefault = false;
   String _balanceRaw = '0';
   bool _showKeypad = false;
+
+  bool get _usesBrandDropdown =>
+      _selectedType == 'bank' || _selectedType == 'ewallet';
 
   final List<Map<String, dynamic>> _walletTypes = [
     {'type': 'cash', 'label': 'Tunai', 'icon': Icons.account_balance_wallet_rounded},
@@ -65,7 +70,9 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
 
   void _submit() {
     if (_formKey.currentState?.validate() ?? false) {
-      final name = _nameController.text.trim();
+      final name = _usesBrandDropdown
+          ? (_selectedBrand?.displayName ?? '')
+          : _nameController.text.trim();
       final balance = double.tryParse(_balanceRaw) ?? 0.0;
       final cleanTargetText = _targetController.text
           .replaceAll('.', '')
@@ -87,6 +94,89 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
 
       Navigator.of(context).pop();
     }
+  }
+
+  InputDecoration _buildFieldDecoration({
+    required String labelText,
+    String? hintText,
+    required IconData prefixIcon,
+  }) {
+    return InputDecoration(
+      labelText: labelText,
+      hintText: hintText,
+      filled: true,
+      fillColor: AppColors.surfaceVariant,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+      ),
+      prefixIcon: Icon(prefixIcon, color: AppColors.primary),
+    );
+  }
+
+  Widget _buildBrandDropdown() {
+    final brands = WalletBrandCatalog.forType(_selectedType);
+    final isBank = _selectedType == 'bank';
+    final label = isBank ? 'Pilih Bank' : 'Pilih E-Wallet';
+
+    return DropdownButtonFormField<WalletBrand>(
+      key: ValueKey('brand_dropdown_$_selectedType'),
+      initialValue: _selectedBrand,
+      isExpanded: true,
+      decoration: _buildFieldDecoration(
+        labelText: label,
+        prefixIcon: isBank ? Icons.account_balance_rounded : Icons.phone_android_rounded,
+      ),
+      icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textSecondary),
+      dropdownColor: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      items: brands.map((brand) {
+        return DropdownMenuItem<WalletBrand>(
+          value: brand,
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 26,
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Image.asset(
+                  brand.logoAsset,
+                  fit: BoxFit.contain,
+                  cacheWidth: 160,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                brand.displayName,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        );
+      }).toList(),
+      onChanged: (brand) {
+        setState(() => _selectedBrand = brand);
+      },
+      validator: (val) {
+        if (val == null) {
+          return isBank ? 'Pilih bank terlebih dahulu' : 'Pilih e-wallet terlebih dahulu';
+        }
+        return null;
+      },
+    );
   }
 
   @override
@@ -198,7 +288,10 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
                             ),
                             onSelected: (selected) {
                               if (selected) {
-                                setState(() => _selectedType = item['type'] as String);
+                                setState(() {
+                                  _selectedType = item['type'] as String;
+                                  _selectedBrand = null;
+                                });
                               }
                             },
                           );
@@ -208,51 +301,34 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet> {
 
                     const SizedBox(height: 18),
 
-                    // Nama Dompet
-                    TextFormField(
-                      controller: _nameController,
-                      decoration: InputDecoration(
-                        labelText: 'Nama Dompet / Akun',
-                        hintText: 'Contoh: GoPay, BCA, OVO, ShopeePay',
-                        filled: true,
-                        fillColor: AppColors.surfaceVariant,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: BorderSide.none,
+                    // Brand Dropdown for Bank & E-Wallet, or Text Field for other types
+                    if (_usesBrandDropdown)
+                      _buildBrandDropdown()
+                    else
+                      TextFormField(
+                        controller: _nameController,
+                        decoration: _buildFieldDecoration(
+                          labelText: 'Nama Dompet / Akun',
+                          hintText: 'Contoh: Dompet Harian, Tabungan Nikah',
+                          prefixIcon: Icons.account_balance_wallet_outlined,
                         ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
-                        ),
-                        prefixIcon: const Icon(Icons.account_balance_wallet_outlined, color: AppColors.primary),
+                        validator: (val) {
+                          if (val == null || val.trim().isEmpty) {
+                            return 'Nama dompet wajib diisi';
+                          }
+                          return null;
+                        },
                       ),
-                      validator: (val) {
-                        if (val == null || val.trim().isEmpty) {
-                          return 'Nama dompet wajib diisi';
-                        }
-                        return null;
-                      },
-                    ),
 
                     if (_selectedType == 'savings') ...[
                       const SizedBox(height: 18),
                       TextFormField(
                         controller: _targetController,
                         keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
+                        decoration: _buildFieldDecoration(
                           labelText: 'Target Tabungan (Opsional)',
                           hintText: 'Contoh: 10.000.000',
-                          filled: true,
-                          fillColor: AppColors.surfaceVariant,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide.none,
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
-                          ),
-                          prefixIcon: const Icon(Icons.track_changes_rounded, color: AppColors.primary),
+                          prefixIcon: Icons.track_changes_rounded,
                         ),
                       ),
                     ],
