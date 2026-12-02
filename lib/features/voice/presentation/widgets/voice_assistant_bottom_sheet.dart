@@ -13,64 +13,24 @@ import 'package:uangmu/features/transaction/domain/repositories/transaction_repo
 import 'package:uangmu/features/transaction/presentation/bloc/transaction_bloc.dart';
 import 'package:uangmu/features/transaction/presentation/bloc/transaction_event.dart';
 import 'package:uangmu/features/wallet/presentation/bloc/wallet_bloc.dart';
+import '../../data/services/voice_chat_storage.dart';
 import '../../domain/models/parsed_voice_result.dart';
+import '../../domain/models/voice_chat_message.dart';
 import '../../domain/models/voice_parsing_context.dart';
 import '../bloc/voice_bloc.dart';
 import '../bloc/voice_event.dart';
 import '../bloc/voice_state.dart';
 
-enum _ChatRole { user, ai, error }
-
-class _VoiceChatMessage {
-  final String id;
-  final _ChatRole role;
-  final String text;
-  final bool isVoice;
-  final bool isTyping;
-  final VoiceIntent? intent;
-  final List<ParsedTransactionItem> transactions;
-  final bool isKeyMissing;
-
-  const _VoiceChatMessage({
-    required this.id,
-    required this.role,
-    required this.text,
-    this.isVoice = false,
-    this.isTyping = false,
-    this.intent,
-    this.transactions = const [],
-    this.isKeyMissing = false,
-  });
-
-  _VoiceChatMessage copyWith({
-    String? text,
-    bool? isVoice,
-    bool? isTyping,
-    VoiceIntent? intent,
-    List<ParsedTransactionItem>? transactions,
-    bool? isKeyMissing,
-  }) {
-    return _VoiceChatMessage(
-      id: id,
-      role: role,
-      text: text ?? this.text,
-      isVoice: isVoice ?? this.isVoice,
-      isTyping: isTyping ?? this.isTyping,
-      intent: intent ?? this.intent,
-      transactions: transactions ?? this.transactions,
-      isKeyMissing: isKeyMissing ?? this.isKeyMissing,
-    );
-  }
-}
-
 class VoiceAssistantBottomSheet extends StatefulWidget {
   final SettingsRepository settingsRepository;
   final String initialMode; // 'voice' or 'text'
+  final VoiceChatStorage? chatStorage;
 
   const VoiceAssistantBottomSheet({
     super.key,
     required this.settingsRepository,
     this.initialMode = 'voice',
+    this.chatStorage,
   });
 
   @override
@@ -85,23 +45,30 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   final _textFocusNode = FocusNode();
   final _scrollController = ScrollController();
 
-  final List<_VoiceChatMessage> _messages = [];
+  final List<VoiceChatMessage> _messages = [];
+  List<String> _shortcuts = List<String>.from(VoiceChatStorage.defaultShortcuts);
   int _msgSeq = 0;
-  bool _hasSeededWelcome = false;
   bool _awaitingAiResponse = false;
 
   bool _isCheckingApiKey = true;
   bool _isByokEnabled = true;
   bool _hasApiKey = false;
 
+  VoiceChatStorage get _storage => widget.chatStorage ?? const VoiceChatStorage();
   bool get _isApiKeyReady => _isByokEnabled && _hasApiKey;
+  bool get _hasUserHistory => _messages.any(
+        (m) =>
+            m.role == VoiceChatRole.user ||
+            m.role == VoiceChatRole.error ||
+            (m.role == VoiceChatRole.ai && (m.intent != null || m.transactions.isNotEmpty)),
+      );
 
   @override
   void initState() {
     super.initState();
     _resetStaleBlocState();
     _loadAllCategories();
-    _checkApiKeyStatus();
+    _initializeChatData();
   }
 
   void _resetStaleBlocState() {
@@ -116,42 +83,61 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   @override
   void didUpdateWidget(covariant VoiceAssistantBottomSheet oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.settingsRepository != widget.settingsRepository) {
-      _checkApiKeyStatus();
+    if (oldWidget.settingsRepository != widget.settingsRepository ||
+        oldWidget.chatStorage != widget.chatStorage) {
+      _initializeChatData();
     }
   }
 
-  String _nextId() => 'msg_${_msgSeq++}';
+  String _nextId() => 'msg_${DateTime.now().microsecondsSinceEpoch}_${_msgSeq++}';
 
-  void _ensureWelcomeMessage() {
-    if (_hasSeededWelcome || !_isApiKeyReady) return;
-    _hasSeededWelcome = true;
-    _messages.add(
-      _VoiceChatMessage(
-        id: _nextId(),
-        role: _ChatRole.ai,
-        text:
-            'Halo! Aku asisten +UangMu. Kirim pesan suara atau ketik transaksimu di bawah—bisa catat banyak transaksi sekaligus atau tanya kondisi keuanganmu.',
-      ),
+  VoiceChatMessage _createWelcomeMessage() {
+    return VoiceChatMessage(
+      id: _nextId(),
+      role: VoiceChatRole.ai,
+      text:
+          'Halo! Aku asisten +UangMu. Kirim pesan suara atau ketik transaksimu di bawah—bisa catat banyak transaksi sekaligus atau tanya kondisi keuanganmu.',
     );
   }
 
-  Future<void> _checkApiKeyStatus() async {
+  Future<void> _initializeChatData() async {
     final byok = await widget.settingsRepository.isByokEnabled();
     final key = await widget.settingsRepository.getGeminiApiKey();
     final hasKey = key != null && key.trim().isNotEmpty;
-    if (mounted) {
-      setState(() {
-        _isByokEnabled = byok;
-        _hasApiKey = hasKey;
-        _isCheckingApiKey = false;
-        _ensureWelcomeMessage();
-      });
-      if (widget.initialMode == 'text' && byok && hasKey) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _textFocusNode.requestFocus();
-        });
+
+    if (!mounted) return;
+    setState(() {
+      _isByokEnabled = byok;
+      _hasApiKey = hasKey;
+      _isCheckingApiKey = false;
+      if (_isApiKeyReady && _messages.isEmpty) {
+        _messages.add(_createWelcomeMessage());
       }
+    });
+
+    if (!_isApiKeyReady) return;
+
+    if (widget.initialMode == 'text') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _textFocusNode.requestFocus();
+      });
+    }
+
+    final loadedMessages = await _storage.loadMessages();
+    final loadedShortcuts = await _storage.loadShortcuts();
+    if (!mounted) return;
+
+    setState(() {
+      _shortcuts = loadedShortcuts;
+      if (loadedMessages.isNotEmpty && !_hasUserHistory) {
+        _messages
+          ..clear()
+          ..addAll(loadedMessages);
+      }
+    });
+
+    if (_hasUserHistory) {
+      _scrollToBottom();
     }
   }
 
@@ -161,7 +147,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
         builder: (_) => SettingsScreen(settingsRepository: widget.settingsRepository),
       ),
     );
-    await _checkApiKeyStatus();
+    await _initializeChatData();
   }
 
   @override
@@ -189,6 +175,10 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
       if (!mounted || !_scrollController.hasClients) return;
       _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
     });
+  }
+
+  Future<void> _persistMessages() async {
+    await _storage.saveMessages(_messages);
   }
 
   void _startTimer() {
@@ -236,23 +226,24 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     setState(() {
       _messages.removeWhere((m) => m.isTyping);
       _messages.add(
-        _VoiceChatMessage(
+        VoiceChatMessage(
           id: _nextId(),
-          role: _ChatRole.user,
+          role: VoiceChatRole.user,
           text: 'Pesan suara ($durationLabel)',
           isVoice: true,
         ),
       );
       _messages.add(
-        _VoiceChatMessage(
+        VoiceChatMessage(
           id: _nextId(),
-          role: _ChatRole.ai,
+          role: VoiceChatRole.ai,
           text: '',
           isTyping: true,
         ),
       );
       _awaitingAiResponse = true;
     });
+    _persistMessages();
     _scrollToBottom();
 
     context.read<VoiceBloc>().add(StopRecordingVoiceEvent(context: parsingContext));
@@ -271,16 +262,16 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     setState(() {
       _messages.removeWhere((m) => m.isTyping);
       _messages.add(
-        _VoiceChatMessage(
+        VoiceChatMessage(
           id: _nextId(),
-          role: _ChatRole.user,
+          role: VoiceChatRole.user,
           text: text,
         ),
       );
       _messages.add(
-        _VoiceChatMessage(
+        VoiceChatMessage(
           id: _nextId(),
-          role: _ChatRole.ai,
+          role: VoiceChatRole.ai,
           text: '',
           isTyping: true,
         ),
@@ -290,6 +281,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     if (overrideText == null) {
       _textController.clear();
     }
+    _persistMessages();
     _scrollToBottom();
 
     context.read<VoiceBloc>().add(
@@ -300,23 +292,110 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
         );
   }
 
-  void _clearChat() {
+  Future<void> _confirmAndClearChat() async {
+    if (_awaitingAiResponse) return;
+
+    final confirmed = await SmoothModal.showSmoothDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Hapus Riwayat Chat?',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+        ),
+        content: const Text(
+          'Seluruh riwayat obrolan AI saat ini akan dihapus dan obrolan dimulai dari awal.',
+          style: TextStyle(fontSize: 13.5, color: Colors.black87, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text('Batal', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            key: const ValueKey('voice_confirm_reset_button'),
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.redAccent,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            child: const Text('Ya, Reset'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      await _clearChat();
+    }
+  }
+
+  Future<void> _clearChat() async {
+    await _storage.clearMessages();
+    if (!mounted) return;
     setState(() {
-      _messages.clear();
-      _hasSeededWelcome = false;
+      _messages
+        ..clear()
+        ..add(_createWelcomeMessage());
       _awaitingAiResponse = false;
-      _ensureWelcomeMessage();
     });
     context.read<VoiceBloc>().add(const ResetVoiceEvent());
+  }
+
+  Future<void> _showShortcutDialog({int? editIndex}) async {
+    final isEdit = editIndex != null;
+    if (isEdit && (editIndex < 0 || editIndex >= _shortcuts.length)) return;
+    if (!isEdit && _shortcuts.length >= VoiceChatStorage.maxShortcuts) return;
+
+    await SmoothModal.showSmoothDialog<void>(
+      context: context,
+      builder: (dialogCtx) {
+        return _ShortcutDialogContent(
+          initialText: isEdit ? _shortcuts[editIndex] : '',
+          isEdit: isEdit,
+          onDelete: !isEdit
+              ? null
+              : () async {
+                  final updated = List<String>.from(_shortcuts)..removeAt(editIndex);
+                  await _storage.saveShortcuts(updated);
+                  if (mounted) {
+                    setState(() => _shortcuts = updated);
+                  }
+                  if (dialogCtx.mounted) {
+                    Navigator.of(dialogCtx).pop();
+                  }
+                },
+          onSave: (value) async {
+            final updated = List<String>.from(_shortcuts);
+            if (isEdit) {
+              updated[editIndex] = value;
+            } else if (updated.length < VoiceChatStorage.maxShortcuts) {
+              updated.add(value);
+            }
+
+            await _storage.saveShortcuts(updated);
+            if (mounted) {
+              setState(() => _shortcuts = updated);
+            }
+            if (dialogCtx.mounted) {
+              Navigator.of(dialogCtx).pop();
+            }
+          },
+        );
+      },
+    );
   }
 
   void _handleVoiceStateChange(BuildContext context, VoiceState state) {
     if (state is VoiceProcessing && !_messages.any((m) => m.isTyping)) {
       setState(() {
         _messages.add(
-          _VoiceChatMessage(
+          VoiceChatMessage(
             id: _nextId(),
-            role: _ChatRole.ai,
+            role: VoiceChatRole.ai,
             text: '',
             isTyping: true,
           ),
@@ -336,7 +415,8 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
 
         // Update the latest pending voice bubble with its actual transcript when available
         if (result.rawTranscript.trim().isNotEmpty) {
-          final lastUserIdx = _messages.lastIndexWhere((m) => m.role == _ChatRole.user && m.isVoice);
+          final lastUserIdx =
+              _messages.lastIndexWhere((m) => m.role == VoiceChatRole.user && m.isVoice);
           if (lastUserIdx != -1) {
             _messages[lastUserIdx] = _messages[lastUserIdx].copyWith(
               text: result.rawTranscript.trim(),
@@ -346,9 +426,9 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
 
         if (result.intent == VoiceIntent.financialQuery) {
           _messages.add(
-            _VoiceChatMessage(
+            VoiceChatMessage(
               id: _nextId(),
-              role: _ChatRole.ai,
+              role: VoiceChatRole.ai,
               intent: VoiceIntent.financialQuery,
               text: result.conversationalResponse ??
                   'Tidak ada data keuangan yang ditemukan untuk pertanyaan tersebut.',
@@ -360,9 +440,9 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
               ? 'Belum ada transaksi yang terdeteksi. Coba sebutkan nominal dan keterangannya, ya!'
               : 'Aku mendeteksi ${items.length} transaksi. Ketuk item jika ingin mengubah detailnya:';
           _messages.add(
-            _VoiceChatMessage(
+            VoiceChatMessage(
               id: _nextId(),
-              role: _ChatRole.ai,
+              role: VoiceChatRole.ai,
               intent: VoiceIntent.recordTransaction,
               text: summaryText,
               transactions: items,
@@ -370,6 +450,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
           );
         }
       });
+      _persistMessages();
       _scrollToBottom();
       return;
     }
@@ -380,23 +461,29 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
         _awaitingAiResponse = false;
         _messages.removeWhere((m) => m.isTyping);
         _messages.add(
-          _VoiceChatMessage(
+          VoiceChatMessage(
             id: _nextId(),
-            role: _ChatRole.error,
+            role: VoiceChatRole.error,
             text: state.message,
             isKeyMissing: state.isKeyMissing,
           ),
         );
       });
+      _persistMessages();
       _scrollToBottom();
     }
   }
 
-  void _saveMessageTransactions(List<ParsedTransactionItem> transactions) {
+  Future<void> _saveMessageTransactions(String messageId) async {
+    final msgIndex = _messages.indexWhere((m) => m.id == messageId);
+    if (msgIndex == -1) return;
+    final msg = _messages[msgIndex];
+    if (msg.isSaved) return;
+
     final defaultWalletId = context.read<WalletBloc>().state.defaultWallet?.id;
     final drafts = <TransactionDraft>[];
 
-    for (final tx in transactions) {
+    for (final tx in msg.transactions) {
       final walletId = tx.resolvedWalletId ?? defaultWalletId;
       if (walletId == null) continue;
 
@@ -424,6 +511,12 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
 
     context.read<TransactionBloc>().add(CreateBatchTransactionsEvent(drafts));
 
+    setState(() {
+      _messages[msgIndex] = msg.copyWith(isSaved: true);
+    });
+    await _persistMessages();
+
+    if (!mounted) return;
     Navigator.of(context).pop();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -436,7 +529,9 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   Future<void> _showEditTransactionModal(String messageId, int index) async {
     final msgIndex = _messages.indexWhere((m) => m.id == messageId);
     if (msgIndex == -1) return;
-    final currentTransactions = _messages[msgIndex].transactions;
+    final targetMsg = _messages[msgIndex];
+    if (targetMsg.isSaved) return;
+    final currentTransactions = targetMsg.transactions;
     if (index < 0 || index >= currentTransactions.length) return;
 
     final item = currentTransactions[index];
@@ -444,7 +539,8 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     final notesController = TextEditingController(text: item.notes);
     TransactionType selectedType = item.type;
     final wallets = context.read<WalletBloc>().state.wallets;
-    String? selectedWalletId = item.resolvedWalletId ?? context.read<WalletBloc>().state.defaultWallet?.id;
+    String? selectedWalletId =
+        item.resolvedWalletId ?? context.read<WalletBloc>().state.defaultWallet?.id;
     if (wallets.isNotEmpty &&
         (selectedWalletId == null || !wallets.any((w) => w.id == selectedWalletId))) {
       selectedWalletId = wallets.first.id;
@@ -464,9 +560,8 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
       builder: (modalCtx) {
         return StatefulBuilder(
           builder: (context, setModalState) {
-            final availableCategories = _cachedCategories
-                .where((c) => c.type == selectedType.value)
-                .toList();
+            final availableCategories =
+                _cachedCategories.where((c) => c.type == selectedType.value).toList();
 
             if (availableCategories.isEmpty) {
               selectedCategoryId = null;
@@ -516,7 +611,11 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                       const SizedBox(height: 6),
                       Text(
                         modalError!,
-                        style: const TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.w600),
+                        style: const TextStyle(
+                          color: Colors.red,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
                     const SizedBox(height: 12),
@@ -530,7 +629,9 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                             selected: selectedType == TransactionType.expense,
                             selectedColor: Colors.red.shade100,
                             labelStyle: TextStyle(
-                              color: selectedType == TransactionType.expense ? Colors.red.shade900 : Colors.black87,
+                              color: selectedType == TransactionType.expense
+                                  ? Colors.red.shade900
+                                  : Colors.black87,
                               fontWeight: FontWeight.bold,
                             ),
                             onSelected: (val) {
@@ -644,8 +745,10 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                       width: double.infinity,
                       child: ElevatedButton(
                         onPressed: () {
-                          final parsedAmount =
-                              double.tryParse(amountController.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0.0;
+                          final parsedAmount = double.tryParse(
+                                amountController.text.replaceAll(RegExp(r'[^0-9]'), ''),
+                              ) ??
+                              0.0;
                           if (parsedAmount <= 0) {
                             setModalState(() => modalError = 'Nominal harus lebih dari 0');
                             return;
@@ -690,6 +793,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                               );
                             }
                           });
+                          _persistMessages();
                           Navigator.of(modalCtx).pop();
                         },
                         style: ElevatedButton.styleFrom(
@@ -717,17 +821,19 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   void _removeTransactionFromMessage(String messageId, int itemIndex) {
     setState(() {
       final msgIdx = _messages.indexWhere((m) => m.id == messageId);
-      if (msgIdx == -1) return;
+      if (msgIdx == -1 || _messages[msgIdx].isSaved) return;
       final updated = List<ParsedTransactionItem>.from(_messages[msgIdx].transactions)
         ..removeAt(itemIndex);
       _messages[msgIdx] = _messages[msgIdx].copyWith(transactions: updated);
     });
+    _persistMessages();
   }
 
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final availableHeight = (media.size.height - media.viewInsets.bottom).clamp(180.0, media.size.height);
+    final availableHeight =
+        (media.size.height - media.viewInsets.bottom).clamp(180.0, media.size.height);
     final chatSheetHeight = (media.size.height * 0.85).clamp(180.0, availableHeight * 0.94);
 
     if (_isCheckingApiKey || !_isApiKeyReady) {
@@ -747,10 +853,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                 const SizedBox(height: 14),
                 _buildHeader(showClearButton: false),
                 const SizedBox(height: 20),
-                if (_isCheckingApiKey)
-                  const SizedBox(height: 160)
-                else
-                  _buildMissingKeyNotice(),
+                if (_isCheckingApiKey) const SizedBox(height: 160) else _buildMissingKeyNotice(),
               ],
             ),
           ),
@@ -768,6 +871,8 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
         child: BlocConsumer<VoiceBloc, VoiceState>(
           listener: _handleVoiceStateChange,
           builder: (context, state) {
+            final showVoiceActionPill = !_hasUserHistory && state is! VoiceRecording;
+
             return Column(
               children: [
                 Padding(
@@ -777,7 +882,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                     children: [
                       _buildDragHandle(),
                       const SizedBox(height: 12),
-                      _buildHeader(showClearButton: _messages.length > 1),
+                      _buildHeader(showClearButton: _hasUserHistory),
                     ],
                   ),
                 ),
@@ -788,15 +893,14 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final maxBubbleWidth = (constraints.maxWidth - 32) * 0.82;
-                      final showStarterPrompts = _messages.length <= 1 && state is! VoiceRecording;
 
                       return ListView.builder(
                         controller: _scrollController,
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                        itemCount: _messages.length + (showStarterPrompts ? 1 : 0),
+                        itemCount: _messages.length + (showVoiceActionPill ? 1 : 0),
                         itemBuilder: (context, index) {
                           if (index == _messages.length) {
-                            return _buildStarterPrompts();
+                            return _buildEmptyChatVoicePill();
                           }
                           return _buildChatBubble(_messages[index], maxBubbleWidth);
                         },
@@ -805,13 +909,14 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                   ),
                 ),
 
+                // Persistent Horizontal Shortcut Strip (tight pills + pencil edit + [+ Pesan khusus])
+                if (state is! VoiceRecording) _buildShortcutStrip(),
+
                 // Persistent Bottom Composer (Text + Voice Recording)
                 Divider(height: 1, color: Colors.grey.shade200),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-                  child: state is VoiceRecording
-                      ? _buildRecordingComposer()
-                      : _buildInputComposer(),
+                  child: state is VoiceRecording ? _buildRecordingComposer() : _buildInputComposer(),
                 ),
               ],
             );
@@ -855,13 +960,14 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '+UangMu Voice AI',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87),
+                      'AI Asisten UangMu',
+                      style:
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     Text(
-                      'Room Chat • Catat & tanya keuanganmu',
+                      'Catat & tanya keuanganmu',
                       style: TextStyle(fontSize: 11, color: Colors.black54),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -874,9 +980,10 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
         ),
         if (showClearButton)
           IconButton(
-            onPressed: _awaitingAiResponse ? null : _clearChat,
+            key: const ValueKey('voice_refresh_chat_button'),
+            onPressed: _awaitingAiResponse ? null : _confirmAndClearChat,
             icon: const Icon(Icons.refresh_rounded, color: Colors.grey),
-            tooltip: 'Chat Baru',
+            tooltip: 'Reset Chat',
           ),
         IconButton(
           onPressed: _openApiKeySettings,
@@ -960,65 +1067,125 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     );
   }
 
-  Widget _buildStarterPrompts() {
-    const prompts = [
-      'Makan siang 25rb pakai SeaBank',
-      'Beli bensin 30rb dan kopi 18rb',
-      'Total pengeluaran minggu ini berapa?',
-    ];
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 4, left: 34, bottom: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: prompts.map((prompt) {
-              return ActionChip(
-                onPressed: () => _sendTextPrompt(prompt),
-                backgroundColor: const Color(0xFFF3F4F6),
-                side: BorderSide(color: Colors.grey.shade300),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                label: Text(
-                  prompt,
-                  style: const TextStyle(fontSize: 12, color: Colors.black87),
+  /// Green pill voice trigger shown in the user (right-aligned) chat area
+  /// ONLY while chat history has no user messages yet.
+  Widget _buildEmptyChatVoicePill() {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 8),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: const ValueKey('voice_empty_chat_pill'),
+            onTap: _startRecording,
+            borderRadius: BorderRadius.circular(24),
+            child: Ink(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF10B981), Color(0xFF059669)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                 ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 14),
-          Center(
-            child: InkWell(
-              onTap: _startRecording,
-              borderRadius: BorderRadius.circular(20),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF10B981).withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.3)),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.mic_rounded, size: 18, color: Color(0xFF10B981)),
-                    SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        'Ketuk untuk Mulai Bicara',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                          color: Color(0xFF059669),
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF10B981).withValues(alpha: 0.28),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.mic_rounded, size: 18, color: Colors.white),
+                  SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Ketuk untuk Mulai Bicara',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        color: Colors.white,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildShortcutStrip() {
+    final canAddMore = _shortcuts.length < VoiceChatStorage.maxShortcuts;
+    if (!canAddMore && _shortcuts.isEmpty) return const SizedBox.shrink();
+
+    final children = <Widget>[];
+    if (canAddMore) {
+      children.add(_buildAddShortcutPill());
+    }
+    for (var i = 0; i < _shortcuts.length; i++) {
+      if (children.isNotEmpty) {
+        children.add(const SizedBox(width: 6));
+      }
+      children.add(_buildShortcutPill(i, _shortcuts[i]));
+    }
+
+    return SizedBox(
+      height: 40,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.only(left: 16, right: 16, bottom: 6),
+        child: Row(children: children),
+      ),
+    );
+  }
+
+  Widget _buildShortcutPill(int index, String label) {
+    return Container(
+      key: ValueKey('shortcut_pill_$index'),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF3F4F6),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: _awaitingAiResponse ? null : () => _sendTextPrompt(label),
+            borderRadius: const BorderRadius.horizontal(left: Radius.circular(18)),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 11, right: 4, top: 6, bottom: 6),
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Colors.black87,
+                  fontWeight: FontWeight.w500,
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+          InkWell(
+            key: ValueKey('shortcut_edit_$index'),
+            onTap: _awaitingAiResponse ? null : () => _showShortcutDialog(editIndex: index),
+            borderRadius: const BorderRadius.horizontal(right: Radius.circular(18)),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 4, right: 9, top: 6, bottom: 6),
+              child: Icon(
+                Icons.edit_outlined,
+                size: 13.5,
+                color: Colors.grey.shade600,
               ),
             ),
           ),
@@ -1027,8 +1194,37 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     );
   }
 
-  Widget _buildChatBubble(_VoiceChatMessage msg, double maxBubbleWidth) {
-    if (msg.role == _ChatRole.user) {
+  Widget _buildAddShortcutPill() {
+    return InkWell(
+      key: const ValueKey('voice_add_shortcut_button'),
+      onTap: _awaitingAiResponse ? null : () => _showShortcutDialog(),
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: const Color(0xFFECFDF5),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.45)),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '+ Pesan khusus',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF047857),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChatBubble(VoiceChatMessage msg, double maxBubbleWidth) {
+    if (msg.role == VoiceChatRole.user) {
       return Align(
         alignment: Alignment.centerRight,
         child: Container(
@@ -1084,7 +1280,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     }
 
     // AI or Error Bubble (left-aligned with compact AI avatar)
-    final isError = msg.role == _ChatRole.error;
+    final isError = msg.role == VoiceChatRole.error;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -1122,9 +1318,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                   color: isError ? const Color(0xFFFECACA) : Colors.grey.shade200,
                 ),
               ),
-              child: msg.isTyping
-                  ? const _TypingDotsBubble()
-                  : _buildAiBubbleContent(msg),
+              child: msg.isTyping ? const _TypingDotsBubble() : _buildAiBubbleContent(msg),
             ),
           ),
         ],
@@ -1132,8 +1326,8 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     );
   }
 
-  Widget _buildAiBubbleContent(_VoiceChatMessage msg) {
-    if (msg.role == _ChatRole.error) {
+  Widget _buildAiBubbleContent(VoiceChatMessage msg) {
+    if (msg.role == VoiceChatRole.error) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1185,7 +1379,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
             final sign = isExp ? '-' : '+';
 
             return InkWell(
-              onTap: () => _showEditTransactionModal(msg.id, index),
+              onTap: msg.isSaved ? null : () => _showEditTransactionModal(msg.id, index),
               borderRadius: BorderRadius.circular(12),
               child: Container(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -1223,16 +1417,22 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        const SizedBox(width: 4),
-                        const Icon(Icons.edit_outlined, size: 14, color: Colors.grey),
-                        IconButton(
-                          onPressed: () => _removeTransactionFromMessage(msg.id, index),
-                          icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 17),
-                          visualDensity: VisualDensity.compact,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                          tooltip: 'Hapus item ini',
-                        ),
+                        if (!msg.isSaved) ...[
+                          const SizedBox(width: 4),
+                          const Icon(Icons.edit_outlined, size: 14, color: Colors.grey),
+                          IconButton(
+                            onPressed: () => _removeTransactionFromMessage(msg.id, index),
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              color: Colors.redAccent,
+                              size: 17,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                            tooltip: 'Hapus item ini',
+                          ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -1259,25 +1459,55 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
             );
           }),
           const SizedBox(height: 4),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: () => _saveMessageTransactions(msg.transactions),
-              icon: const Icon(Icons.check_circle_rounded, size: 18),
-              label: Text(
-                'Konfirmasi & Simpan (${msg.transactions.length})',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+          if (msg.isSaved)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFECFDF5),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFA7F3D0)),
               ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF10B981),
-                foregroundColor: Colors.white,
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.verified_rounded, size: 17, color: Color(0xFF047857)),
+                  SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'Sudah Tersimpan ✓',
+                      style: TextStyle(
+                        color: Color(0xFF047857),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12.5,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () => _saveMessageTransactions(msg.id),
+                icon: const Icon(Icons.check_circle_rounded, size: 18),
+                label: Text(
+                  'Konfirmasi & Simpan (${msg.transactions.length})',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF10B981),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
               ),
             ),
-          ),
         ],
       ],
     );
@@ -1442,6 +1672,118 @@ class _TypingDotsBubbleState extends State<_TypingDotsBubble> with SingleTickerP
           }),
         );
       },
+    );
+  }
+}
+
+class _ShortcutDialogContent extends StatefulWidget {
+  final String initialText;
+  final bool isEdit;
+  final Future<void> Function()? onDelete;
+  final Future<void> Function(String value) onSave;
+
+  const _ShortcutDialogContent({
+    required this.initialText,
+    required this.isEdit,
+    this.onDelete,
+    required this.onSave,
+  });
+
+  @override
+  State<_ShortcutDialogContent> createState() => _ShortcutDialogContentState();
+}
+
+class _ShortcutDialogContentState extends State<_ShortcutDialogContent> {
+  late final TextEditingController _controller;
+  String? _errorText;
+  bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialText);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: Colors.white,
+      scrollable: true,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Text(
+        widget.isEdit ? 'Edit Pesan Khusus' : 'Tambah Pesan Khusus',
+        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16.5),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            key: const ValueKey('shortcut_text_field'),
+            controller: _controller,
+            autofocus: true,
+            maxLines: 2,
+            maxLength: 80,
+            decoration: InputDecoration(
+              hintText: 'Misal: Ngopi 25rb pakai QRIS',
+              errorText: _errorText,
+              filled: true,
+              fillColor: const Color(0xFFF9FAFB),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        if (widget.isEdit && widget.onDelete != null)
+          TextButton(
+            key: const ValueKey('shortcut_delete_button'),
+            onPressed: _isSubmitting
+                ? null
+                : () async {
+                    setState(() => _isSubmitting = true);
+                    await widget.onDelete!();
+                  },
+            child: const Text('Hapus', style: TextStyle(color: Colors.redAccent)),
+          ),
+        TextButton(
+          onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+          child: const Text('Batal', style: TextStyle(color: Colors.grey)),
+        ),
+        ElevatedButton(
+          key: const ValueKey('shortcut_save_button'),
+          onPressed: _isSubmitting
+              ? null
+              : () async {
+                  final value = _controller.text.trim();
+                  if (value.isEmpty) {
+                    setState(() => _errorText = 'Pesan shortcut tidak boleh kosong');
+                    return;
+                  }
+                  setState(() => _isSubmitting = true);
+                  await widget.onSave(value);
+                },
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF10B981),
+            foregroundColor: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          child: const Text('Simpan'),
+        ),
+      ],
     );
   }
 }

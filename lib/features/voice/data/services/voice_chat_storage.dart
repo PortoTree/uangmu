@@ -1,0 +1,90 @@
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../domain/models/voice_chat_message.dart';
+
+class VoiceChatStorage {
+  static const String _messagesKey = 'voice_chat_messages_v1';
+  static const String _shortcutsKey = 'voice_chat_shortcuts_v1';
+  static const int maxShortcuts = 6;
+
+  static const List<String> defaultShortcuts = [
+    'Makan siang 25rb pakai SeaBank',
+    'Beli bensin 30rb dan kopi 18rb',
+    'Total pengeluaran minggu ini berapa?',
+  ];
+
+  final SharedPreferences? _prefsOverride;
+
+  const VoiceChatStorage({SharedPreferences? prefs}) : _prefsOverride = prefs;
+
+  Future<SharedPreferences> _getPrefs() async {
+    return _prefsOverride ?? await SharedPreferences.getInstance();
+  }
+
+  Future<List<VoiceChatMessage>> loadMessages() async {
+    try {
+      final prefs = await _getPrefs();
+      final raw = prefs.getString(_messagesKey);
+      if (raw == null || raw.trim().isEmpty) return [];
+
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+
+      return decoded
+          .whereType<Map<String, dynamic>>()
+          .map(VoiceChatMessage.fromJson)
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveMessages(List<VoiceChatMessage> messages) async {
+    try {
+      final prefs = await _getPrefs();
+      final persistable = messages
+          .where((m) => !m.isTyping)
+          .map((m) => m.toJson())
+          .toList();
+      await prefs.setString(_messagesKey, jsonEncode(persistable));
+    } catch (_) {
+      // Ignore storage failures so active chat interaction never crashes.
+    }
+  }
+
+  Future<void> clearMessages() async {
+    try {
+      final prefs = await _getPrefs();
+      await prefs.remove(_messagesKey);
+    } catch (_) {}
+  }
+
+  Future<List<String>> loadShortcuts() async {
+    try {
+      final prefs = await _getPrefs();
+      if (!prefs.containsKey(_shortcutsKey)) {
+        return List<String>.from(defaultShortcuts);
+      }
+      final list = prefs.getStringList(_shortcutsKey) ?? const [];
+      return list
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .take(maxShortcuts)
+          .toList();
+    } catch (_) {
+      return List<String>.from(defaultShortcuts);
+    }
+  }
+
+  Future<void> saveShortcuts(List<String> shortcuts) async {
+    try {
+      final prefs = await _getPrefs();
+      final sanitized = shortcuts
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .take(maxShortcuts)
+          .toList();
+      await prefs.setStringList(_shortcutsKey, sanitized);
+    } catch (_) {}
+  }
+}

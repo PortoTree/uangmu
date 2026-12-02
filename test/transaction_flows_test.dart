@@ -15,6 +15,7 @@ import 'package:uangmu/features/transaction/presentation/bloc/transaction_bloc.d
 import 'package:uangmu/features/transaction/presentation/bloc/transaction_event.dart';
 import 'package:uangmu/features/voice/data/services/audio_recording_service.dart';
 import 'package:uangmu/features/voice/data/services/gemini_voice_service.dart';
+import 'package:uangmu/features/voice/data/services/voice_chat_storage.dart';
 import 'package:uangmu/features/voice/domain/models/parsed_voice_result.dart';
 import 'package:uangmu/features/voice/domain/models/voice_parsing_context.dart';
 import 'package:uangmu/features/voice/domain/services/voice_parsing_service.dart';
@@ -153,6 +154,9 @@ void main() {
       'gemini_api_key': 'AIzaSyTestKey123',
       'byok_enabled': 'true',
     });
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final chatStorage = VoiceChatStorage(prefs: prefs);
     final db = AppDatabase(NativeDatabase.memory());
     final walletRepo = WalletRepositoryImpl(database: db);
     final categoryRepo = CategoryRepositoryImpl(database: db);
@@ -203,7 +207,10 @@ void main() {
                         context: context,
                         isScrollControlled: true,
                         backgroundColor: Colors.transparent,
-                        builder: (_) => VoiceAssistantBottomSheet(settingsRepository: settingsRepo),
+                        builder: (_) => VoiceAssistantBottomSheet(
+                          settingsRepository: settingsRepo,
+                          chatStorage: chatStorage,
+                        ),
                       );
                     },
                     child: const Text('Open Voice'),
@@ -225,14 +232,20 @@ void main() {
     final sheetSize = tester.getSize(find.byType(VoiceAssistantBottomSheet));
     expect(sheetSize.height, greaterThanOrEqualTo(580));
 
+    // Empty chat shows green voice pill in user area and shortcuts + [+ Pesan khusus] above composer
+    expect(find.byKey(const ValueKey('voice_empty_chat_pill')), findsOneWidget);
+    expect(find.text('Ketuk untuk Mulai Bicara'), findsOneWidget);
+    expect(find.text('+ Pesan khusus'), findsOneWidget);
+
     // Send text to parse
     expect(find.byType(TextField), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Makan siang 25rb');
     await tester.tap(find.byIcon(Icons.send_rounded));
     await tester.pump();
 
-    // Immediately shows user chat bubble and typing indicator — never a spinner
+    // Immediately shows user chat bubble, hides empty-chat voice pill, and shows no spinner
     expect(find.text('Makan siang 25rb'), findsOneWidget);
+    expect(find.byKey(const ValueKey('voice_empty_chat_pill')), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
 
     await tester.pump(const Duration(milliseconds: 50));
@@ -240,6 +253,8 @@ void main() {
 
     expect(find.textContaining('1 transaksi'), findsOneWidget);
     expect(find.text('Makan siang'), findsOneWidget);
+    // Horizontal shortcut strip remains accessible after chat history exists
+    expect(find.text('+ Pesan khusus'), findsOneWidget);
 
     // Open Edit Transaksi modal
     await tester.tap(find.text('Makan siang'));
@@ -264,6 +279,126 @@ void main() {
 
     final wallets = await walletRepo.getWallets();
     expect(wallets.first.balance, 1025000);
+
+    // Reopen Voice AI -> full chat history persists and transaction shows 'Sudah Tersimpan ✓'
+    await tester.tap(find.text('Open Voice'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(find.text('Makan siang 25rb'), findsOneWidget);
+    expect(find.text('Sudah Tersimpan ✓'), findsOneWidget);
+    expect(find.textContaining('Konfirmasi & Simpan'), findsNothing);
+    expect(find.byKey(const ValueKey('voice_empty_chat_pill')), findsNothing);
+
+    // Refresh requires confirmation dialog before clearing history
+    await tester.tap(find.byKey(const ValueKey('voice_refresh_chat_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hapus Riwayat Chat?'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('voice_confirm_reset_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Makan siang 25rb'), findsNothing);
+    expect(find.byKey(const ValueKey('voice_empty_chat_pill')), findsOneWidget);
+
+    await db.close();
+  });
+
+  testWidgets('Voice chat shortcut add, edit, delete, and max 6 limit persisted', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    FlutterSecureStorage.setMockInitialValues({
+      'gemini_api_key': 'AIzaSyTestKey123',
+      'byok_enabled': 'true',
+    });
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final chatStorage = VoiceChatStorage(prefs: prefs);
+    final db = AppDatabase(NativeDatabase.memory());
+    final walletRepo = WalletRepositoryImpl(database: db);
+    final categoryRepo = CategoryRepositoryImpl(database: db);
+    final txRepo = TransactionRepositoryImpl(database: db);
+    final settingsRepo = SettingsRepositoryImpl();
+    await settingsRepo.saveGeminiApiKey('AIzaSyTestKey123');
+    await settingsRepo.setByokEnabled(true);
+
+    final voiceService = _FakeGeminiVoiceService(
+      settingsRepository: settingsRepo,
+      parsingService: VoiceParsingService(),
+    );
+    final voiceBloc = VoiceBloc(
+      recordingService: _FakeAudioService(),
+      geminiVoiceService: voiceService,
+    );
+    final walletBloc = WalletBloc(walletRepository: walletRepo);
+    final txBloc = TransactionBloc(
+      transactionRepository: txRepo,
+      categoryRepository: categoryRepo,
+    );
+
+    await tester.pumpWidget(
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<CategoryRepository>.value(value: categoryRepo),
+        ],
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: walletBloc),
+            BlocProvider.value(value: txBloc),
+            BlocProvider.value(value: voiceBloc),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: VoiceAssistantBottomSheet(
+                settingsRepository: settingsRepo,
+                chatStorage: chatStorage,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Starts with 3 defaults + [+ Pesan khusus]
+    expect(find.text('+ Pesan khusus'), findsOneWidget);
+
+    // Edit the first default shortcut via pencil icon
+    final editFirstBtn = find.byKey(const ValueKey('shortcut_edit_0'));
+    await tester.ensureVisible(editFirstBtn);
+    await tester.tap(editFirstBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Pesan Khusus'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('shortcut_text_field')), 'Ngopi 20rb pakai QRIS');
+    await tester.tap(find.byKey(const ValueKey('shortcut_save_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ngopi 20rb pakai QRIS'), findsOneWidget);
+
+    // Add 3 more shortcuts to reach maximum 6 -> [+ Pesan khusus] hides
+    for (var i = 1; i <= 3; i++) {
+      final addBtn = find.byKey(const ValueKey('voice_add_shortcut_button'));
+      await tester.ensureVisible(addBtn);
+      await tester.tap(addBtn);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('shortcut_text_field')), 'Pesan ekstra $i');
+      await tester.tap(find.byKey(const ValueKey('shortcut_save_button')));
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.byKey(const ValueKey('voice_add_shortcut_button')), findsNothing);
+    expect((await chatStorage.loadShortcuts()).length, 6);
+
+    // Delete first shortcut -> drops to 5 -> [+ Pesan khusus] reappears
+    await tester.ensureVisible(editFirstBtn);
+    await tester.tap(editFirstBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('shortcut_delete_button')));
+    await tester.pumpAndSettle();
+
+    expect((await chatStorage.loadShortcuts()).length, 5);
+    expect(find.text('Ngopi 20rb pakai QRIS'), findsNothing);
 
     await db.close();
   });
