@@ -115,14 +115,22 @@ class SmoothModal {
                   onTap: () => Navigator.of(dialogCtx).pop(),
                 ),
               ),
-            Center(
-              child: Material(
-                color: Colors.transparent,
-                child: SafeArea(
-                  child: AnimatedPadding(
-                    padding: MediaQuery.of(dialogCtx).viewInsets,
-                    duration: const Duration(milliseconds: 120),
-                    child: builder(dialogCtx),
+            Positioned.fill(
+              child: SafeArea(
+                child: AnimatedPadding(
+                  padding: MediaQuery.of(dialogCtx).viewInsets,
+                  duration: const Duration(milliseconds: 120),
+                  child: Center(
+                    child: Material(
+                      color: Colors.transparent,
+                      child: MediaQuery.removeViewInsets(
+                        context: dialogCtx,
+                        removeBottom: true,
+                        child: Builder(
+                          builder: (innerCtx) => builder(innerCtx),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),

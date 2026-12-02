@@ -387,6 +387,24 @@ void main() {
     await tester.tap(editFirstBtn);
     await tester.pumpAndSettle();
     expect(find.text('Edit Pesan Khusus'), findsOneWidget);
+    expect(find.byKey(const ValueKey('shortcut_close_button')), findsOneWidget);
+    expect(find.text('Batal'), findsNothing);
+
+    // Hapus must be positioned immediately to the left of Simpan
+    final deleteRect = tester.getRect(find.byKey(const ValueKey('shortcut_delete_button')));
+    final saveRect = tester.getRect(find.byKey(const ValueKey('shortcut_save_button')));
+    expect(deleteRect.right, lessThanOrEqualTo(saveRect.left));
+
+    // Simulate soft keyboard -> popup must stay completely inside visible viewport above keyboard
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    final dialogRect = tester.getRect(find.byType(Dialog));
+    expect(dialogRect.top, greaterThanOrEqualTo(0));
+    expect(dialogRect.bottom, lessThanOrEqualTo(420));
+
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
+
     await tester.enterText(find.byKey(const ValueKey('shortcut_text_field')), 'Ngopi 20rb pakai QRIS');
     await tester.tap(find.byKey(const ValueKey('shortcut_save_button')));
     await tester.pumpAndSettle();

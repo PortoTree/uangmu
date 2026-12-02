@@ -1841,78 +1841,117 @@ class _ShortcutDialogContentState extends State<_ShortcutDialogContent> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    final media = MediaQuery.of(context);
+    final maxDialogHeight =
+        (media.size.height - media.viewInsets.bottom - 32).clamp(180.0, 420.0);
+
+    return Dialog(
       backgroundColor: Colors.white,
-      scrollable: true,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: Text(
-        widget.isEdit ? 'Edit Pesan Khusus' : 'Tambah Pesan Khusus',
-        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16.5),
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TextField(
-            key: const ValueKey('shortcut_text_field'),
-            controller: _controller,
-            autofocus: true,
-            maxLines: 2,
-            maxLength: 80,
-            decoration: InputDecoration(
-              hintText: 'Misal: Ngopi 25rb pakai QRIS',
-              errorText: _errorText,
-              filled: true,
-              fillColor: const Color(0xFFF9FAFB),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxDialogHeight),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 14, 14, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.isEdit ? 'Edit Pesan Khusus' : 'Tambah Pesan Khusus',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16.5),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  IconButton(
+                    key: const ValueKey('shortcut_close_button'),
+                    onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded, color: Colors.grey),
+                    tooltip: 'Tutup',
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
               ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: TextField(
+                  key: const ValueKey('shortcut_text_field'),
+                  controller: _controller,
+                  autofocus: true,
+                  maxLines: 2,
+                  maxLength: 80,
+                  decoration: InputDecoration(
+                    hintText: 'Misal: Ngopi 25rb pakai QRIS',
+                    errorText: _errorText,
+                    filled: true,
+                    fillColor: const Color(0xFFF9FAFB),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                    ),
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (widget.isEdit && widget.onDelete != null) ...[
+                      OutlinedButton(
+                        key: const ValueKey('shortcut_delete_button'),
+                        onPressed: _isSubmitting
+                            ? null
+                            : () async {
+                                setState(() => _isSubmitting = true);
+                                await widget.onDelete!();
+                              },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.redAccent,
+                          side: BorderSide(color: Colors.redAccent.withValues(alpha: 0.4)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: const Text('Hapus'),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    ElevatedButton(
+                      key: const ValueKey('shortcut_save_button'),
+                      onPressed: _isSubmitting
+                          ? null
+                          : () async {
+                              final value = _controller.text.trim();
+                              if (value.isEmpty) {
+                                setState(() => _errorText = 'Pesan shortcut tidak boleh kosong');
+                                return;
+                              }
+                              setState(() => _isSubmitting = true);
+                              await widget.onSave(value);
+                            },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF10B981),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: const Text('Simpan'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
-      actions: [
-        if (widget.isEdit && widget.onDelete != null)
-          TextButton(
-            key: const ValueKey('shortcut_delete_button'),
-            onPressed: _isSubmitting
-                ? null
-                : () async {
-                    setState(() => _isSubmitting = true);
-                    await widget.onDelete!();
-                  },
-            child: const Text('Hapus', style: TextStyle(color: Colors.redAccent)),
-          ),
-        TextButton(
-          onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
-          child: const Text('Batal', style: TextStyle(color: Colors.grey)),
-        ),
-        ElevatedButton(
-          key: const ValueKey('shortcut_save_button'),
-          onPressed: _isSubmitting
-              ? null
-              : () async {
-                  final value = _controller.text.trim();
-                  if (value.isEmpty) {
-                    setState(() => _errorText = 'Pesan shortcut tidak boleh kosong');
-                    return;
-                  }
-                  setState(() => _isSubmitting = true);
-                  await widget.onSave(value);
-                },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF10B981),
-            foregroundColor: Colors.white,
-            elevation: 0,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-          child: const Text('Simpan'),
-        ),
-      ],
     );
   }
 }
