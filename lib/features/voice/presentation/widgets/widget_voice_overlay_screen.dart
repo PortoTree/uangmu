@@ -125,6 +125,18 @@ class _WidgetVoiceOverlayScreenState extends State<WidgetVoiceOverlayScreen>
       );
     }
 
+    final chatStorage = VoiceChatStorage();
+    final messages = await chatStorage.loadMessages();
+    if (messages.isNotEmpty) {
+      final idx = messages.lastIndexWhere(
+        (m) => m.role == VoiceChatRole.ai && !m.isSaved,
+      );
+      if (idx != -1) {
+        messages[idx] = messages[idx].copyWith(isSaved: true);
+        await chatStorage.saveMessages(messages);
+      }
+    }
+
     if (!mounted) return;
     context.read<TransactionBloc>().add(const LoadTransactionsEvent());
     final walletBloc = context.read<WalletBloc>();
