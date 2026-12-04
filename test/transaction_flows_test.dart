@@ -11,16 +11,19 @@ import 'package:uangmu/features/category/domain/repositories/category_repository
 import 'package:uangmu/features/settings/data/repositories/settings_repository_impl.dart';
 import 'package:uangmu/features/transaction/data/repositories/transaction_repository_impl.dart';
 import 'package:uangmu/features/transaction/domain/models/transaction_model.dart';
+import 'package:uangmu/features/transaction/domain/repositories/transaction_repository.dart';
 import 'package:uangmu/features/transaction/presentation/bloc/transaction_bloc.dart';
 import 'package:uangmu/features/transaction/presentation/bloc/transaction_event.dart';
 import 'package:uangmu/features/voice/data/services/audio_recording_service.dart';
 import 'package:uangmu/features/voice/data/services/gemini_voice_service.dart';
 import 'package:uangmu/features/voice/data/services/voice_chat_storage.dart';
+import 'package:uangmu/features/voice/domain/models/ai_persona.dart';
 import 'package:uangmu/features/voice/domain/models/parsed_voice_result.dart';
 import 'package:uangmu/features/voice/domain/models/voice_parsing_context.dart';
 import 'package:uangmu/features/voice/domain/services/voice_parsing_service.dart';
 import 'package:uangmu/features/voice/presentation/bloc/voice_bloc.dart';
 import 'package:uangmu/features/voice/presentation/widgets/voice_assistant_bottom_sheet.dart';
+import 'package:uangmu/features/voice/presentation/widgets/voice_visual_cards.dart';
 import 'package:uangmu/features/wallet/data/repositories/wallet_repository_impl.dart';
 import 'package:uangmu/features/wallet/presentation/bloc/wallet_bloc.dart';
 import 'package:uangmu/features/wallet/presentation/bloc/wallet_event.dart';
@@ -40,9 +43,12 @@ class _FakeAudioService implements AudioRecordingService {
 }
 
 class _FakeGeminiVoiceService extends GeminiVoiceService {
+  final ParsedVoiceResult Function(String transcript, VoiceParsingContext context)? responder;
+
   _FakeGeminiVoiceService({
     required super.settingsRepository,
     required super.parsingService,
+    this.responder,
   });
 
   @override
@@ -51,6 +57,9 @@ class _FakeGeminiVoiceService extends GeminiVoiceService {
     required VoiceParsingContext context,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 20));
+    if (responder != null) {
+      return responder!(transcript, context);
+    }
     return ParsedVoiceResult(
       rawTranscript: transcript,
       intent: VoiceIntent.recordTransaction,
@@ -288,10 +297,17 @@ void main() {
     await tester.tap(find.textContaining('Konfirmasi & Simpan'));
     await tester.pumpAndSettle();
 
+    // Chat MUST remain open after saving, showing 'Sudah Tersimpan ✓'
+    expect(find.text('Sudah Tersimpan ✓'), findsOneWidget);
+    expect(find.textContaining('Konfirmasi & Simpan'), findsNothing);
+
     final wallets = await walletRepo.getWallets();
     expect(wallets.first.balance, 1025000);
 
-    // Reopen Voice AI -> full chat history persists and transaction shows 'Sudah Tersimpan ✓'
+    // Dismiss sheet via tapping outside top barrier and reopen -> history persists
+    await tester.tapAt(const Offset(180, 25));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('Open Voice'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 800));
@@ -439,13 +455,189 @@ void main() {
 
     // Tapping a shortcut card sends prompt and auto-collapses the overlay
     await tester.ensureVisible(find.byKey(const ValueKey('shortcut_card_0')));
-    await tester.tap(find.text('Beli bensin 30rb dan kopi 18rb'));
+    await tester.tap(find.text('Makan siang 25rb pakai SeaBank'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.byKey(const ValueKey('voice_add_shortcut_button')), findsNothing);
-    expect(find.text('Beli bensin 30rb dan kopi 18rb'), findsOneWidget);
+    expect(find.text('Makan siang 25rb pakai SeaBank'), findsOneWidget);
 
     await tester.pumpAndSettle();
+    await db.close();
+  });
+
+  testWidgets('Copilot chat UI: persona switcher, CashflowSummaryCard, Swap/Pindah transfer, follow-up chip, and mutation', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    FlutterSecureStorage.setMockInitialValues({
+      'gemini_api_key': 'AIzaSyTestKey123',
+      'byok_enabled': 'true',
+    });
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final chatStorage = VoiceChatStorage(prefs: prefs);
+    final db = AppDatabase(NativeDatabase.memory());
+    final walletRepo = WalletRepositoryImpl(database: db);
+    final categoryRepo = CategoryRepositoryImpl(database: db);
+    final txRepo = TransactionRepositoryImpl(database: db);
+    final settingsRepo = SettingsRepositoryImpl();
+    await settingsRepo.saveGeminiApiKey('AIzaSyTestKey123');
+    await settingsRepo.setByokEnabled(true);
+    await categoryRepo.initDefaultCategories();
+    await walletRepo.createWallet(
+      name: 'Permata Bank',
+      type: 'bank',
+      initialBalance: 1000000,
+      isDefault: true,
+    );
+    await walletRepo.createWallet(
+      name: 'GoPay',
+      type: 'ewallet',
+      initialBalance: 0,
+    );
+    final wallets = await walletRepo.getWallets();
+    final permata = wallets.firstWhere((w) => w.name == 'Permata Bank');
+    final gopay = wallets.firstWhere((w) => w.name == 'GoPay');
+
+    await txRepo.createTransaction(
+      walletId: permata.id,
+      categoryId: 'cat_makanan',
+      type: 'expense',
+      amount: 50000,
+      notes: 'Sate Ayam',
+      transactionDate: DateTime.now(),
+    );
+
+    AiPersona? capturedPersona;
+    final voiceService = _FakeGeminiVoiceService(
+      settingsRepository: settingsRepo,
+      parsingService: VoiceParsingService(),
+      responder: (transcript, ctx) {
+        capturedPersona = ctx.persona;
+        if (transcript.contains('Pindahin')) {
+          return ParsedVoiceResult(
+            rawTranscript: transcript,
+            intent: VoiceIntent.transferWallet,
+            conversationalResponse: 'Konfirmasi pindah saldo?',
+            transfer: ParsedTransferItem(
+              sourceWalletHint: 'Permata Bank',
+              targetWalletHint: 'GoPay',
+              resolvedSourceWalletId: permata.id,
+              resolvedTargetWalletId: gopay.id,
+              amount: 200000,
+              notes: 'Isi saldo GoPay',
+              resolvedDate: DateTime(2026, 12, 4),
+            ),
+          );
+        }
+        if (transcript.contains('Hapus')) {
+          final targetTx = ctx.recentTransactions.firstWhere((t) => t.notes == 'Sate Ayam');
+          return ParsedVoiceResult(
+            rawTranscript: transcript,
+            intent: VoiceIntent.deleteTransaction,
+            conversationalResponse: 'Hapus transaksi Sate Ayam ini?',
+            mutation: ParsedTransactionMutation(
+              isDelete: true,
+              targetTransactionId: targetTx.id,
+              targetSummary: 'Sate Ayam (Rp 50.000)',
+              originalAmount: 50000,
+              originalNotes: 'Sate Ayam',
+            ),
+          );
+        }
+        return const ParsedVoiceResult(
+          rawTranscript: 'Cek kondisi keuanganku',
+          intent: VoiceIntent.financialQuery,
+          conversationalResponse: 'Pengeluaran bulan ini Rp 50.000.',
+          visualCard: AiVisualCardData(
+            type: AiVisualCardType.cashflowSummary,
+            title: 'Ringkasan Cashflow Bulan Ini',
+            totalIncome: 0,
+            totalExpense: 50000,
+            netCashflow: -50000,
+          ),
+          suggestedFollowups: ['Pindahin 200rb ke GoPay'],
+        );
+      },
+    );
+
+    final voiceBloc = VoiceBloc(
+      recordingService: _FakeAudioService(),
+      geminiVoiceService: voiceService,
+      transactionRepository: txRepo,
+    );
+    final walletBloc = WalletBloc(walletRepository: walletRepo)..add(const LoadWalletsEvent());
+    final txBloc = TransactionBloc(
+      transactionRepository: txRepo,
+      categoryRepository: categoryRepo,
+    )..add(const LoadTransactionsEvent());
+
+    await tester.pumpWidget(
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<CategoryRepository>.value(value: categoryRepo),
+          RepositoryProvider<TransactionRepository>.value(value: txRepo),
+        ],
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: walletBloc),
+            BlocProvider.value(value: txBloc),
+            BlocProvider.value(value: voiceBloc),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: VoiceAssistantBottomSheet(
+                settingsRepository: settingsRepo,
+                chatStorage: chatStorage,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Switch persona via header pill
+    await tester.tap(find.byKey(const ValueKey('voice_persona_pill')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(AiPersona.strictCoach.label));
+    await tester.pumpAndSettle();
+    expect(await settingsRepo.getAiPersona(), AiPersona.strictCoach);
+
+    // 2. Ask financial query -> renders CashflowSummaryCard + follow-up chip
+    await tester.enterText(find.byType(TextField), 'Cek kondisi keuanganku');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pumpAndSettle();
+    expect(capturedPersona, AiPersona.strictCoach);
+    expect(find.byType(CashflowSummaryCard), findsOneWidget);
+    expect(find.text('Pindahin 200rb ke GoPay'), findsOneWidget);
+
+    // 3. Tap follow-up chip -> Swap/Pindah TransferConfirmationCard -> Confirm
+    await tester.tap(find.text('Pindahin 200rb ke GoPay'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TransferConfirmationCard), findsOneWidget);
+    await tester.tap(find.text('Konfirmasi Swap/Pindah'));
+    await tester.pumpAndSettle();
+    expect(find.text('Swap/Pindah Tersimpan ✓'), findsOneWidget);
+
+    final afterTransferWallets = await walletRepo.getWallets();
+    expect(afterTransferWallets.firstWhere((w) => w.id == permata.id).balance, 750000);
+    expect(afterTransferWallets.firstWhere((w) => w.id == gopay.id).balance, 200000);
+
+    // 4. Delete transaction via mutation card
+    await tester.enterText(find.byType(TextField), 'Hapus sate ayam');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pumpAndSettle();
+    expect(find.byType(MutationConfirmationCard), findsOneWidget);
+    await tester.tap(find.text('Hapus Transaksi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Transaksi Dihapus ✓'), findsOneWidget);
+
+    final afterDeleteWallets = await walletRepo.getWallets();
+    expect(afterDeleteWallets.firstWhere((w) => w.id == permata.id).balance, 800000);
+
     await db.close();
   });
 }

@@ -8,6 +8,7 @@ import 'package:uangmu/features/settings/domain/repositories/settings_repository
 import 'package:uangmu/features/settings/presentation/screens/settings_screen.dart';
 import 'package:uangmu/features/voice/data/services/audio_recording_service.dart';
 import 'package:uangmu/features/voice/data/services/gemini_voice_service.dart';
+import 'package:uangmu/features/voice/domain/models/ai_persona.dart';
 import 'package:uangmu/features/voice/domain/services/voice_parsing_service.dart';
 import 'package:uangmu/features/voice/presentation/bloc/voice_bloc.dart';
 import 'package:uangmu/features/voice/presentation/widgets/voice_assistant_bottom_sheet.dart';
@@ -15,10 +16,15 @@ import 'package:uangmu/features/voice/presentation/widgets/voice_assistant_botto
 class _FakeSettingsRepository implements SettingsRepository {
   String? _apiKey;
   bool _byokEnabled;
+  AiPersona _persona;
 
-  _FakeSettingsRepository({String? apiKey, bool byokEnabled = true})
-      : _apiKey = apiKey,
-        _byokEnabled = byokEnabled;
+  _FakeSettingsRepository({
+    String? apiKey,
+    bool byokEnabled = true,
+    AiPersona persona = AiPersona.supportiveFriend,
+  })  : _apiKey = apiKey,
+        _byokEnabled = byokEnabled,
+        _persona = persona;
 
   @override
   Future<void> clearGeminiApiKey() async => _apiKey = null;
@@ -34,6 +40,12 @@ class _FakeSettingsRepository implements SettingsRepository {
 
   @override
   Future<void> setByokEnabled(bool enabled) async => _byokEnabled = enabled;
+
+  @override
+  Future<AiPersona> getAiPersona() async => _persona;
+
+  @override
+  Future<void> setAiPersona(AiPersona persona) async => _persona = persona;
 }
 
 class _FakeCategoryRepository implements CategoryRepository {
@@ -224,5 +236,27 @@ void main() {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
     );
+  });
+
+  testWidgets('SettingsScreen displays 3 AI personas and persists selection', (WidgetTester tester) async {
+    final repo = _FakeSettingsRepository(apiKey: 'AIzaSyTest', byokEnabled: true);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(settingsRepository: repo),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kepribadian Asisten AI'), findsOneWidget);
+    for (final persona in AiPersona.values) {
+      expect(find.text(persona.label), findsOneWidget);
+    }
+
+    final strictCoachTile = find.byKey(const ValueKey('settings_persona_strictCoach'));
+    await tester.ensureVisible(strictCoachTile);
+    await tester.tap(strictCoachTile);
+    await tester.pumpAndSettle();
+
+    expect(await repo.getAiPersona(), AiPersona.strictCoach);
   });
 }

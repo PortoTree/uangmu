@@ -26,6 +26,28 @@ class TransactionRepositoryImpl implements TransactionRepository {
   }
 
   @override
+  Future<List<TransactionModel>> queryTransactions({
+    DateTime? startDate,
+    DateTime? endDate,
+    String? walletId,
+    String? categoryId,
+    String? type,
+    String? keyword,
+    int limit = 200,
+  }) async {
+    final rows = await database.queryTransactions(
+      startDate: startDate,
+      endDate: endDate,
+      walletId: walletId,
+      categoryId: categoryId,
+      type: type,
+      keyword: keyword,
+      limit: limit,
+    );
+    return rows.map(_mapToModel).toList();
+  }
+
+  @override
   Future<void> createTransaction({
     required String walletId,
     String? categoryId,
@@ -76,8 +98,73 @@ class TransactionRepositoryImpl implements TransactionRepository {
   }
 
   @override
+  Future<void> createTransfer({
+    required String sourceWalletId,
+    required String targetWalletId,
+    required double amount,
+    String? notes,
+    required DateTime transactionDate,
+    String? rawVoiceTranscript,
+  }) async {
+    final now = DateTime.now();
+    await database.insertTransferAtomic(
+      TransactionsCompanion(
+        id: Value(_uuid.v4()),
+        walletId: Value(sourceWalletId),
+        targetWalletId: Value(targetWalletId),
+        categoryId: const Value(null),
+        type: const Value('transfer'),
+        amount: Value(amount),
+        notes: Value((notes != null && notes.trim().isNotEmpty) ? notes.trim() : 'Swap/Pindah Saldo'),
+        transactionDate: Value(transactionDate),
+        rawVoiceTranscript: Value(rawVoiceTranscript),
+        syncStatus: const Value('pending_sync'),
+        createdAt: Value(now),
+      ),
+    );
+  }
+
+  @override
+  Future<void> updateTransaction({
+    required String transactionId,
+    required String walletId,
+    String? targetWalletId,
+    String? categoryId,
+    required String type,
+    required double amount,
+    String? notes,
+    required DateTime transactionDate,
+  }) async {
+    await database.updateTransactionAtomic(
+      transactionId: transactionId,
+      walletId: walletId,
+      targetWalletId: targetWalletId,
+      categoryId: categoryId,
+      type: type,
+      amount: amount,
+      notes: notes,
+      transactionDate: transactionDate,
+    );
+  }
+
+  @override
   Future<void> deleteTransaction(String transactionId) async {
     await database.deleteTransactionAtomic(transactionId);
+  }
+
+  WalletModel _mapWallet(WalletEntry w) {
+    return WalletModel(
+      id: w.id,
+      userId: w.userId,
+      name: w.name,
+      type: w.type,
+      balance: w.balance,
+      targetAmount: w.targetAmount,
+      isDefault: w.isDefault,
+      isActive: w.isActive,
+      createdAt: w.createdAt,
+      updatedAt: w.updatedAt,
+    );
   }
 
   TransactionModel _mapToModel(TransactionWithDetails row) {
@@ -85,6 +172,7 @@ class TransactionRepositoryImpl implements TransactionRepository {
       id: row.transaction.id,
       userId: row.transaction.userId,
       walletId: row.transaction.walletId,
+      targetWalletId: row.transaction.targetWalletId,
       categoryId: row.transaction.categoryId,
       type: row.transaction.type,
       amount: row.transaction.amount,
@@ -92,17 +180,8 @@ class TransactionRepositoryImpl implements TransactionRepository {
       transactionDate: row.transaction.transactionDate,
       rawVoiceTranscript: row.transaction.rawVoiceTranscript,
       createdAt: row.transaction.createdAt,
-      wallet: WalletModel(
-        id: row.wallet.id,
-        userId: row.wallet.userId,
-        name: row.wallet.name,
-        type: row.wallet.type,
-        balance: row.wallet.balance,
-        isDefault: row.wallet.isDefault,
-        isActive: row.wallet.isActive,
-        createdAt: row.wallet.createdAt,
-        updatedAt: row.wallet.updatedAt,
-      ),
+      wallet: _mapWallet(row.wallet),
+      targetWallet: row.targetWallet != null ? _mapWallet(row.targetWallet!) : null,
       category: row.category != null
           ? CategoryModel(
               id: row.category!.id,

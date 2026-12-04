@@ -3,6 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:uangmu/features/wallet/domain/models/wallet_model.dart';
 import 'package:uangmu/features/category/domain/models/category_model.dart';
 import 'package:uangmu/features/transaction/domain/models/transaction_model.dart';
+import 'package:drift/native.dart';
+import 'package:uangmu/core/database/app_database.dart';
+import 'package:uangmu/features/category/data/repositories/category_repository_impl.dart';
+import 'package:uangmu/features/transaction/data/repositories/transaction_repository_impl.dart';
+import 'package:uangmu/features/voice/domain/services/financial_query_executor.dart';
+import 'package:uangmu/features/wallet/data/repositories/wallet_repository_impl.dart';
+import 'package:uangmu/features/voice/domain/models/ai_persona.dart';
 import 'package:uangmu/features/voice/domain/models/parsed_voice_result.dart';
 import 'package:uangmu/features/voice/domain/models/voice_parsing_context.dart';
 import 'package:uangmu/features/voice/data/services/gemini_voice_service.dart';
@@ -76,6 +83,23 @@ class FakeGeminiVoiceService extends GeminiVoiceService {
           intent: VoiceIntent.recordTransaction,
         );
   }
+
+  double? lastSynthesizedTotal;
+
+  @override
+  Future<ParsedVoiceResult> synthesizeQueryAnswer({
+    required String userQuestion,
+    required ParsedVoiceResult initialResult,
+    required FinancialQueryResult queryResult,
+    required VoiceParsingContext context,
+  }) async {
+    lastSynthesizedTotal = queryResult.totalAmount;
+    return initialResult.copyWith(
+      conversationalResponse: 'Total dari SQLite: Rp ${queryResult.totalAmount.toInt()}',
+      visualCard: queryResult.visualCard,
+      suggestedFollowups: const ['Lihat bulan ini'],
+    );
+  }
 }
 
 class _DummySettingsRepo implements SettingsRepository {
@@ -89,6 +113,10 @@ class _DummySettingsRepo implements SettingsRepository {
   Future<void> saveGeminiApiKey(String key) async {}
   @override
   Future<void> setByokEnabled(bool enabled) async {}
+  @override
+  Future<AiPersona> getAiPersona() async => AiPersona.supportiveFriend;
+  @override
+  Future<void> setAiPersona(AiPersona persona) async {}
 }
 
 void main() {
@@ -205,6 +233,67 @@ void main() {
           predicate<VoiceError>((state) => state.isKeyMissing == true),
         ]),
       );
+    });
+
+    test('executes 2-step local SQLite query when needsLocalQuery is true and attaches visual card', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      final walletRepo = WalletRepositoryImpl(database: db);
+      final categoryRepo = CategoryRepositoryImpl(database: db);
+      final txRepo = TransactionRepositoryImpl(database: db);
+      await categoryRepo.initDefaultCategories();
+      await walletRepo.createWallet(name: 'BCA', type: 'bank', initialBalance: 1000000);
+      final dbWallets = await walletRepo.getWallets();
+      await txRepo.createTransaction(
+        walletId: dbWallets.first.id,
+        categoryId: 'cat_makanan',
+        type: 'expense',
+        amount: 65000,
+        notes: 'Kopi Bulan Lalu',
+        transactionDate: DateTime(2026, 10, 15),
+      );
+
+      final localBloc = VoiceBloc(
+        recordingService: recordingService,
+        geminiVoiceService: geminiService,
+        transactionRepository: txRepo,
+      );
+
+      geminiService.mockResult = const ParsedVoiceResult(
+        rawTranscript: 'berapa pengeluaran kopi bulan lalu?',
+        intent: VoiceIntent.financialQuery,
+        queryParameters: FinancialQueryParam(
+          metric: 'total_expense',
+          period: 'last_month',
+          keyword: 'kopi',
+          needsLocalQuery: true,
+        ),
+      );
+
+      localBloc.add(ProcessTextVoiceEvent(
+        text: 'berapa pengeluaran kopi bulan lalu?',
+        context: VoiceParsingContext(
+          wallets: dbWallets,
+          categories: await categoryRepo.getCategories('expense'),
+          referenceDate: DateTime(2026, 11, 11),
+        ),
+      ));
+
+      await expectLater(
+        localBloc.stream,
+        emitsInOrder([
+          isA<VoiceProcessing>(),
+          predicate<VoiceSuccess>(
+            (state) =>
+                state.result.conversationalResponse == 'Total dari SQLite: Rp 65000' &&
+                state.result.visualCard?.type == AiVisualCardType.transactionList &&
+                state.result.suggestedFollowups.contains('Lihat bulan ini'),
+          ),
+        ]),
+      );
+
+      expect(geminiService.lastSynthesizedTotal, 65000);
+      await localBloc.close();
+      await db.close();
     });
   });
 }

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uangmu/features/settings/domain/repositories/settings_repository.dart';
 import 'package:uangmu/features/settings/data/repositories/settings_repository_impl.dart';
+import 'package:uangmu/features/voice/domain/models/ai_persona.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -40,6 +41,16 @@ void main() {
       await settingsRepo.setByokEnabled(false);
       final disabled = await settingsRepo.isByokEnabled();
       expect(disabled, isFalse);
+    });
+
+    test('should default AI persona to supportiveFriend and persist updates', () async {
+      expect(await settingsRepo.getAiPersona(), AiPersona.supportiveFriend);
+
+      await settingsRepo.setAiPersona(AiPersona.strictCoach);
+      expect(await settingsRepo.getAiPersona(), AiPersona.strictCoach);
+
+      await settingsRepo.setAiPersona(AiPersona.professionalConcise);
+      expect(await settingsRepo.getAiPersona(), AiPersona.professionalConcise);
     });
   });
 }

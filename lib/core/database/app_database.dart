@@ -9,7 +9,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -19,6 +19,9 @@ class AppDatabase extends _$AppDatabase {
         onUpgrade: (m, from, to) async {
           if (from < 2) {
             await m.addColumn(wallets, wallets.targetAmount);
+          }
+          if (from < 3) {
+            await m.addColumn(transactions, transactions.targetWalletId);
           }
         },
       );
@@ -215,29 +218,39 @@ class AppDatabase extends _$AppDatabase {
   }
 
   // --- Transaction Queries with Atomic Balance Mutex ---
+  List<TransactionWithDetails> _mapJoinedRows(
+    List<TypedResult> rows,
+    $WalletsTable targetWallets,
+  ) {
+    return rows.map((row) {
+      return TransactionWithDetails(
+        transaction: row.readTable(transactions),
+        wallet: row.readTable(wallets),
+        targetWallet: row.readTableOrNull(targetWallets),
+        category: row.readTableOrNull(categories),
+      );
+    }).toList();
+  }
+
   Stream<List<TransactionWithDetails>> watchRecentTransactions({int limit = 50}) {
+    final targetWallets = alias(wallets, 'target_wallets');
     final query = select(transactions).join([
       innerJoin(wallets, wallets.id.equalsExp(transactions.walletId)),
+      leftOuterJoin(targetWallets, targetWallets.id.equalsExp(transactions.targetWalletId)),
       leftOuterJoin(categories, categories.id.equalsExp(transactions.categoryId)),
     ])
       ..where(transactions.syncStatus.isNotValue('pending_delete'))
       ..orderBy([OrderingTerm.desc(transactions.transactionDate)])
       ..limit(limit);
 
-    return query.watch().map((rows) {
-      return rows.map((row) {
-        return TransactionWithDetails(
-          transaction: row.readTable(transactions),
-          wallet: row.readTable(wallets),
-          category: row.readTableOrNull(categories),
-        );
-      }).toList();
-    });
+    return query.watch().map((rows) => _mapJoinedRows(rows, targetWallets));
   }
 
   Future<List<TransactionWithDetails>> getRecentTransactions({int limit = 50}) async {
+    final targetWallets = alias(wallets, 'target_wallets');
     final query = select(transactions).join([
       innerJoin(wallets, wallets.id.equalsExp(transactions.walletId)),
+      leftOuterJoin(targetWallets, targetWallets.id.equalsExp(transactions.targetWalletId)),
       leftOuterJoin(categories, categories.id.equalsExp(transactions.categoryId)),
     ])
       ..where(transactions.syncStatus.isNotValue('pending_delete'))
@@ -245,34 +258,105 @@ class AppDatabase extends _$AppDatabase {
       ..limit(limit);
 
     final rows = await query.get();
-    return rows.map((row) {
-      return TransactionWithDetails(
-        transaction: row.readTable(transactions),
-        wallet: row.readTable(wallets),
-        category: row.readTableOrNull(categories),
+    return _mapJoinedRows(rows, targetWallets);
+  }
+
+  Future<List<TransactionWithDetails>> queryTransactions({
+    DateTime? startDate,
+    DateTime? endDate,
+    String? walletId,
+    String? categoryId,
+    String? type,
+    String? keyword,
+    int limit = 200,
+  }) async {
+    final targetWallets = alias(wallets, 'target_wallets');
+    final query = select(transactions).join([
+      innerJoin(wallets, wallets.id.equalsExp(transactions.walletId)),
+      leftOuterJoin(targetWallets, targetWallets.id.equalsExp(transactions.targetWalletId)),
+      leftOuterJoin(categories, categories.id.equalsExp(transactions.categoryId)),
+    ]);
+
+    query.where(transactions.syncStatus.isNotValue('pending_delete'));
+    if (startDate != null) {
+      query.where(transactions.transactionDate.isBiggerOrEqualValue(startDate));
+    }
+    if (endDate != null) {
+      query.where(transactions.transactionDate.isSmallerOrEqualValue(endDate));
+    }
+    if (walletId != null && walletId.isNotEmpty) {
+      query.where(
+        transactions.walletId.equals(walletId) | transactions.targetWalletId.equals(walletId),
       );
-    }).toList();
+    }
+    if (categoryId != null && categoryId.isNotEmpty) {
+      query.where(transactions.categoryId.equals(categoryId));
+    }
+    if (type != null && type.isNotEmpty) {
+      query.where(transactions.type.equals(type));
+    }
+    if (keyword != null && keyword.trim().isNotEmpty) {
+      final pattern = '%${keyword.trim().toLowerCase()}%';
+      query.where(
+        transactions.notes.lower().like(pattern) |
+            categories.name.lower().like(pattern) |
+            wallets.name.lower().like(pattern),
+      );
+    }
+
+    query
+      ..orderBy([OrderingTerm.desc(transactions.transactionDate)])
+      ..limit(limit);
+
+    final rows = await query.get();
+    return _mapJoinedRows(rows, targetWallets);
+  }
+
+  Future<void> _adjustWalletBalance(String walletId, double delta) async {
+    final currentWallet =
+        await (select(wallets)..where((t) => t.id.equals(walletId))).getSingleOrNull();
+    if (currentWallet == null) return;
+
+    await (update(wallets)..where((t) => t.id.equals(walletId))).write(
+      WalletsCompanion(
+        balance: Value(currentWallet.balance + delta),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  Future<void> _applyTransactionEffect({
+    required String type,
+    required String walletId,
+    String? targetWalletId,
+    required double amount,
+    bool reverse = false,
+  }) async {
+    final sign = reverse ? -1.0 : 1.0;
+    if (type == 'transfer') {
+      await _adjustWalletBalance(walletId, -amount * sign);
+      if (targetWalletId != null && targetWalletId.isNotEmpty) {
+        await _adjustWalletBalance(targetWalletId, amount * sign);
+      }
+      return;
+    }
+
+    final isExpense = type == 'expense';
+    final delta = (isExpense ? -amount : amount) * sign;
+    await _adjustWalletBalance(walletId, delta);
   }
 
   /// Inserts a transaction and atomically updates the wallet balance
   Future<void> insertTransactionAtomic(TransactionsCompanion transactionData) async {
     await transaction(() async {
       await into(transactions).insert(transactionData);
-
-      final walletId = transactionData.walletId.value;
-      final amount = transactionData.amount.value;
-      final isExpense = transactionData.type.value == 'expense';
-
-      final currentWallet = await (select(wallets)..where((t) => t.id.equals(walletId))).getSingle();
-      final newBalance = isExpense
-          ? currentWallet.balance - amount
-          : currentWallet.balance + amount;
-
-      await (update(wallets)..where((t) => t.id.equals(walletId))).write(
-        WalletsCompanion(
-          balance: Value(newBalance),
-          updatedAt: Value(DateTime.now()),
-        ),
+      await _applyTransactionEffect(
+        type: transactionData.type.value,
+        walletId: transactionData.walletId.value,
+        targetWalletId: transactionData.targetWalletId.present
+            ? transactionData.targetWalletId.value
+            : null,
+        amount: transactionData.amount.value,
       );
     });
   }
@@ -282,50 +366,89 @@ class AppDatabase extends _$AppDatabase {
     await transaction(() async {
       for (final tx in batchTransactions) {
         await into(transactions).insert(tx);
-
-        final walletId = tx.walletId.value;
-        final amount = tx.amount.value;
-        final isExpense = tx.type.value == 'expense';
-
-        final currentWallet = await (select(wallets)..where((t) => t.id.equals(walletId))).getSingle();
-        final newBalance = isExpense
-            ? currentWallet.balance - amount
-            : currentWallet.balance + amount;
-
-        await (update(wallets)..where((t) => t.id.equals(walletId))).write(
-          WalletsCompanion(
-            balance: Value(newBalance),
-            updatedAt: Value(DateTime.now()),
-          ),
+        await _applyTransactionEffect(
+          type: tx.type.value,
+          walletId: tx.walletId.value,
+          targetWalletId: tx.targetWalletId.present ? tx.targetWalletId.value : null,
+          amount: tx.amount.value,
         );
       }
     });
   }
 
-  /// Deletes a transaction and reverses its effect on wallet balance
+  /// Transfers balance atomically between two wallets (recorded as Swap/Pindah transfer)
+  Future<void> insertTransferAtomic(TransactionsCompanion transferData) async {
+    await transaction(() async {
+      await into(transactions).insert(transferData);
+      await _applyTransactionEffect(
+        type: 'transfer',
+        walletId: transferData.walletId.value,
+        targetWalletId: transferData.targetWalletId.value,
+        amount: transferData.amount.value,
+      );
+    });
+  }
+
+  /// Updates an existing transaction and atomically adjusts old & new wallet balances
+  Future<void> updateTransactionAtomic({
+    required String transactionId,
+    required String walletId,
+    String? targetWalletId,
+    String? categoryId,
+    required String type,
+    required double amount,
+    String? notes,
+    required DateTime transactionDate,
+  }) async {
+    await transaction(() async {
+      final oldTx =
+          await (select(transactions)..where((t) => t.id.equals(transactionId))).getSingleOrNull();
+      if (oldTx == null) return;
+
+      await _applyTransactionEffect(
+        type: oldTx.type,
+        walletId: oldTx.walletId,
+        targetWalletId: oldTx.targetWalletId,
+        amount: oldTx.amount,
+        reverse: true,
+      );
+
+      await (update(transactions)..where((t) => t.id.equals(transactionId))).write(
+        TransactionsCompanion(
+          walletId: Value(walletId),
+          targetWalletId: Value(targetWalletId),
+          categoryId: Value(categoryId),
+          type: Value(type),
+          amount: Value(amount),
+          notes: Value(notes?.trim()),
+          transactionDate: Value(transactionDate),
+          syncStatus: const Value('pending_sync'),
+        ),
+      );
+
+      await _applyTransactionEffect(
+        type: type,
+        walletId: walletId,
+        targetWalletId: targetWalletId,
+        amount: amount,
+      );
+    });
+  }
+
+  /// Deletes a transaction and reverses its effect on wallet balance(s)
   Future<void> deleteTransactionAtomic(String transactionId) async {
     await transaction(() async {
       final tx = await (select(transactions)..where((t) => t.id.equals(transactionId))).getSingleOrNull();
       if (tx == null) return;
 
-      final isExpense = tx.type == 'expense';
-      final currentWallet = await (select(wallets)..where((t) => t.id.equals(tx.walletId))).getSingleOrNull();
+      await _applyTransactionEffect(
+        type: tx.type,
+        walletId: tx.walletId,
+        targetWalletId: tx.targetWalletId,
+        amount: tx.amount,
+        reverse: true,
+      );
 
-      if (currentWallet != null) {
-        // Rollback balance: if expense rollback -> add back, if income rollback -> subtract
-        final newBalance = isExpense
-            ? currentWallet.balance + tx.amount
-            : currentWallet.balance - tx.amount;
-
-        await (update(wallets)..where((t) => t.id.equals(tx.walletId))).write(
-          WalletsCompanion(
-            balance: Value(newBalance),
-            updatedAt: Value(DateTime.now()),
-          ),
-        );
-      }
-
-      // Mark transaction as pending_delete or hard delete locally
       await (delete(transactions)..where((t) => t.id.equals(transactionId))).go();
     });
   }
@@ -334,11 +457,13 @@ class AppDatabase extends _$AppDatabase {
 class TransactionWithDetails {
   final TransactionEntry transaction;
   final WalletEntry wallet;
+  final WalletEntry? targetWallet;
   final CategoryEntry? category;
 
   TransactionWithDetails({
     required this.transaction,
     required this.wallet,
+    this.targetWallet,
     this.category,
   });
 }

@@ -4,8 +4,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:uangmu/features/wallet/domain/models/wallet_model.dart';
 import 'package:uangmu/features/category/domain/models/category_model.dart';
+import 'package:uangmu/features/transaction/domain/models/transaction_model.dart';
+import 'package:uangmu/features/voice/domain/models/ai_persona.dart';
 import 'package:uangmu/features/voice/domain/models/parsed_voice_result.dart';
 import 'package:uangmu/features/voice/domain/models/voice_parsing_context.dart';
+import 'package:uangmu/features/voice/domain/services/financial_snapshot_builder.dart';
 import 'package:uangmu/features/voice/domain/services/voice_parsing_service.dart';
 import 'package:uangmu/features/voice/data/services/gemini_voice_service.dart';
 import 'package:uangmu/features/settings/domain/repositories/settings_repository.dart';
@@ -13,6 +16,7 @@ import 'package:uangmu/features/settings/domain/repositories/settings_repository
 class FakeSettingsRepo implements SettingsRepository {
   String? apiKey;
   bool byok = true;
+  AiPersona persona = AiPersona.supportiveFriend;
 
   @override
   Future<void> clearGeminiApiKey() async => apiKey = null;
@@ -28,6 +32,12 @@ class FakeSettingsRepo implements SettingsRepository {
 
   @override
   Future<void> setByokEnabled(bool enabled) async => byok = enabled;
+
+  @override
+  Future<AiPersona> getAiPersona() async => persona;
+
+  @override
+  Future<void> setAiPersona(AiPersona nextPersona) async => persona = nextPersona;
 }
 
 void main() {
@@ -188,6 +198,166 @@ void main() {
           contains('Mode BYOK dinonaktifkan'),
         )),
       );
+    });
+
+    test('injects persona, financial snapshot, and recent chat history into Gemini prompt', () async {
+      String? capturedPromptText;
+      final mockClient = MockClient((request) async {
+        if (request.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'models': [
+                {
+                  'name': 'models/gemini-2.0-flash',
+                  'supportedGenerationMethods': ['generateContent'],
+                }
+              ]
+            }),
+            200,
+          );
+        }
+
+        final decodedReq = jsonDecode(request.body) as Map<String, dynamic>;
+        capturedPromptText =
+            (decodedReq['contents'] as List).first['parts'].first['text'] as String?;
+
+        return http.Response(
+          jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {
+                      'text': jsonEncode({
+                        'intent': 'financial_advice',
+                        'conversational_response': 'Rem dulu belanja kopi ya!',
+                        'suggested_followups': ['Lihat top kategori'],
+                      })
+                    }
+                  ]
+                }
+              }
+            ]
+          }),
+          200,
+        );
+      });
+
+      final snapshot = const FinancialSnapshotBuilder().build(
+        wallets: wallets,
+        transactions: [
+          TransactionModel(
+            id: 'tx-99',
+            walletId: 'w-1',
+            categoryId: 'cat_makanan',
+            type: 'expense',
+            amount: 45000,
+            notes: 'Kopi Spesial',
+            transactionDate: now,
+            createdAt: now,
+            wallet: wallets.first,
+            category: categories.first,
+          ),
+        ],
+        referenceDate: now,
+      );
+
+      final richContext = VoiceParsingContext(
+        wallets: wallets,
+        categories: categories,
+        referenceDate: now,
+        persona: AiPersona.strictCoach,
+        financialSnapshot: snapshot,
+        recentChatHistory: const [
+          VoiceChatTurn(role: 'user', text: 'Saldoku cukup gak?'),
+          VoiceChatTurn(role: 'ai', text: 'Saldo Seabank kamu Rp 90.000.'),
+        ],
+        recentTransactions: snapshot.recentTransactions,
+      );
+
+      final service = GeminiVoiceService(
+        settingsRepository: settingsRepo,
+        parsingService: parsingService,
+        httpClient: mockClient,
+      );
+
+      final res = await service.processTextPrompt('Beli kopi lagi aman?', context: richContext);
+      expect(res.intent, VoiceIntent.financialAdvice);
+      expect(res.suggestedFollowups, ['Lihat top kategori']);
+      expect(capturedPromptText, contains(AiPersona.strictCoach.promptInstruction));
+      expect(capturedPromptText, contains('Kopi Spesial'));
+      expect(capturedPromptText, contains('Saldoku cukup gak?'));
+    });
+
+    test('injects all 3 AiPersona instructions and safely parses numeric strings in visual cards', () async {
+      for (final persona in AiPersona.values) {
+        String capturedPrompt = '';
+        final mockClient = MockClient((request) async {
+          if (request.method == 'GET') {
+            return http.Response(
+              jsonEncode({
+                'models': [
+                  {
+                    'name': 'models/gemini-2.0-flash',
+                    'supportedGenerationMethods': ['generateContent'],
+                  }
+                ]
+              }),
+              200,
+            );
+          }
+
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          capturedPrompt = body['contents'][0]['parts'][0]['text'] as String;
+          return http.Response(
+            jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {
+                        'text': jsonEncode({
+                          'intent': 'financial_query',
+                          'conversational_response': 'Ringkasan saldo.',
+                          'visual_card': {
+                            'type': 'balance_summary',
+                            'title': 'Saldo',
+                            'total_balance': '150000',
+                            'items': [
+                              {'label': 'Seabank', 'amount': '150000'}
+                            ],
+                          },
+                        })
+                      }
+                    ]
+                  }
+                }
+              ]
+            }),
+            200,
+          );
+        });
+
+        final service = GeminiVoiceService(
+          settingsRepository: settingsRepo,
+          parsingService: parsingService,
+          httpClient: mockClient,
+        );
+
+        final res = await service.processTextPrompt(
+          'Cek saldo',
+          context: VoiceParsingContext(
+            wallets: wallets,
+            categories: categories,
+            referenceDate: now,
+            persona: persona,
+          ),
+        );
+
+        expect(capturedPrompt, contains(persona.promptInstruction));
+        expect(res.visualCard?.totalBalance, 150000);
+        expect(res.visualCard?.items.first.amount, 150000);
+      }
     });
   });
 }

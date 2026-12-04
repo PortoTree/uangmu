@@ -1202,6 +1202,20 @@ class $TransactionsTable extends Transactions
       'REFERENCES wallets (id)',
     ),
   );
+  static const VerificationMeta _targetWalletIdMeta = const VerificationMeta(
+    'targetWalletId',
+  );
+  @override
+  late final GeneratedColumn<String> targetWalletId = GeneratedColumn<String>(
+    'target_wallet_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES wallets (id)',
+    ),
+  );
   static const VerificationMeta _categoryIdMeta = const VerificationMeta(
     'categoryId',
   );
@@ -1295,6 +1309,7 @@ class $TransactionsTable extends Transactions
     id,
     userId,
     walletId,
+    targetWalletId,
     categoryId,
     type,
     amount,
@@ -1334,6 +1349,15 @@ class $TransactionsTable extends Transactions
       );
     } else if (isInserting) {
       context.missing(_walletIdMeta);
+    }
+    if (data.containsKey('target_wallet_id')) {
+      context.handle(
+        _targetWalletIdMeta,
+        targetWalletId.isAcceptableOrUnknown(
+          data['target_wallet_id']!,
+          _targetWalletIdMeta,
+        ),
+      );
     }
     if (data.containsKey('category_id')) {
       context.handle(
@@ -1416,6 +1440,10 @@ class $TransactionsTable extends Transactions
         DriftSqlType.string,
         data['${effectivePrefix}wallet_id'],
       )!,
+      targetWalletId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}target_wallet_id'],
+      ),
       categoryId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}category_id'],
@@ -1462,6 +1490,7 @@ class TransactionEntry extends DataClass
   final String id;
   final String? userId;
   final String walletId;
+  final String? targetWalletId;
   final String? categoryId;
   final String type;
   final double amount;
@@ -1474,6 +1503,7 @@ class TransactionEntry extends DataClass
     required this.id,
     this.userId,
     required this.walletId,
+    this.targetWalletId,
     this.categoryId,
     required this.type,
     required this.amount,
@@ -1491,6 +1521,9 @@ class TransactionEntry extends DataClass
       map['user_id'] = Variable<String>(userId);
     }
     map['wallet_id'] = Variable<String>(walletId);
+    if (!nullToAbsent || targetWalletId != null) {
+      map['target_wallet_id'] = Variable<String>(targetWalletId);
+    }
     if (!nullToAbsent || categoryId != null) {
       map['category_id'] = Variable<String>(categoryId);
     }
@@ -1515,6 +1548,9 @@ class TransactionEntry extends DataClass
           ? const Value.absent()
           : Value(userId),
       walletId: Value(walletId),
+      targetWalletId: targetWalletId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(targetWalletId),
       categoryId: categoryId == null && nullToAbsent
           ? const Value.absent()
           : Value(categoryId),
@@ -1541,6 +1577,7 @@ class TransactionEntry extends DataClass
       id: serializer.fromJson<String>(json['id']),
       userId: serializer.fromJson<String?>(json['userId']),
       walletId: serializer.fromJson<String>(json['walletId']),
+      targetWalletId: serializer.fromJson<String?>(json['targetWalletId']),
       categoryId: serializer.fromJson<String?>(json['categoryId']),
       type: serializer.fromJson<String>(json['type']),
       amount: serializer.fromJson<double>(json['amount']),
@@ -1560,6 +1597,7 @@ class TransactionEntry extends DataClass
       'id': serializer.toJson<String>(id),
       'userId': serializer.toJson<String?>(userId),
       'walletId': serializer.toJson<String>(walletId),
+      'targetWalletId': serializer.toJson<String?>(targetWalletId),
       'categoryId': serializer.toJson<String?>(categoryId),
       'type': serializer.toJson<String>(type),
       'amount': serializer.toJson<double>(amount),
@@ -1575,6 +1613,7 @@ class TransactionEntry extends DataClass
     String? id,
     Value<String?> userId = const Value.absent(),
     String? walletId,
+    Value<String?> targetWalletId = const Value.absent(),
     Value<String?> categoryId = const Value.absent(),
     String? type,
     double? amount,
@@ -1587,6 +1626,9 @@ class TransactionEntry extends DataClass
     id: id ?? this.id,
     userId: userId.present ? userId.value : this.userId,
     walletId: walletId ?? this.walletId,
+    targetWalletId: targetWalletId.present
+        ? targetWalletId.value
+        : this.targetWalletId,
     categoryId: categoryId.present ? categoryId.value : this.categoryId,
     type: type ?? this.type,
     amount: amount ?? this.amount,
@@ -1603,6 +1645,9 @@ class TransactionEntry extends DataClass
       id: data.id.present ? data.id.value : this.id,
       userId: data.userId.present ? data.userId.value : this.userId,
       walletId: data.walletId.present ? data.walletId.value : this.walletId,
+      targetWalletId: data.targetWalletId.present
+          ? data.targetWalletId.value
+          : this.targetWalletId,
       categoryId: data.categoryId.present
           ? data.categoryId.value
           : this.categoryId,
@@ -1628,6 +1673,7 @@ class TransactionEntry extends DataClass
           ..write('id: $id, ')
           ..write('userId: $userId, ')
           ..write('walletId: $walletId, ')
+          ..write('targetWalletId: $targetWalletId, ')
           ..write('categoryId: $categoryId, ')
           ..write('type: $type, ')
           ..write('amount: $amount, ')
@@ -1645,6 +1691,7 @@ class TransactionEntry extends DataClass
     id,
     userId,
     walletId,
+    targetWalletId,
     categoryId,
     type,
     amount,
@@ -1661,6 +1708,7 @@ class TransactionEntry extends DataClass
           other.id == this.id &&
           other.userId == this.userId &&
           other.walletId == this.walletId &&
+          other.targetWalletId == this.targetWalletId &&
           other.categoryId == this.categoryId &&
           other.type == this.type &&
           other.amount == this.amount &&
@@ -1675,6 +1723,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionEntry> {
   final Value<String> id;
   final Value<String?> userId;
   final Value<String> walletId;
+  final Value<String?> targetWalletId;
   final Value<String?> categoryId;
   final Value<String> type;
   final Value<double> amount;
@@ -1688,6 +1737,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionEntry> {
     this.id = const Value.absent(),
     this.userId = const Value.absent(),
     this.walletId = const Value.absent(),
+    this.targetWalletId = const Value.absent(),
     this.categoryId = const Value.absent(),
     this.type = const Value.absent(),
     this.amount = const Value.absent(),
@@ -1702,6 +1752,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionEntry> {
     required String id,
     this.userId = const Value.absent(),
     required String walletId,
+    this.targetWalletId = const Value.absent(),
     this.categoryId = const Value.absent(),
     required String type,
     required double amount,
@@ -1720,6 +1771,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionEntry> {
     Expression<String>? id,
     Expression<String>? userId,
     Expression<String>? walletId,
+    Expression<String>? targetWalletId,
     Expression<String>? categoryId,
     Expression<String>? type,
     Expression<double>? amount,
@@ -1734,6 +1786,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionEntry> {
       if (id != null) 'id': id,
       if (userId != null) 'user_id': userId,
       if (walletId != null) 'wallet_id': walletId,
+      if (targetWalletId != null) 'target_wallet_id': targetWalletId,
       if (categoryId != null) 'category_id': categoryId,
       if (type != null) 'type': type,
       if (amount != null) 'amount': amount,
@@ -1751,6 +1804,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionEntry> {
     Value<String>? id,
     Value<String?>? userId,
     Value<String>? walletId,
+    Value<String?>? targetWalletId,
     Value<String?>? categoryId,
     Value<String>? type,
     Value<double>? amount,
@@ -1765,6 +1819,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionEntry> {
       id: id ?? this.id,
       userId: userId ?? this.userId,
       walletId: walletId ?? this.walletId,
+      targetWalletId: targetWalletId ?? this.targetWalletId,
       categoryId: categoryId ?? this.categoryId,
       type: type ?? this.type,
       amount: amount ?? this.amount,
@@ -1788,6 +1843,9 @@ class TransactionsCompanion extends UpdateCompanion<TransactionEntry> {
     }
     if (walletId.present) {
       map['wallet_id'] = Variable<String>(walletId.value);
+    }
+    if (targetWalletId.present) {
+      map['target_wallet_id'] = Variable<String>(targetWalletId.value);
     }
     if (categoryId.present) {
       map['category_id'] = Variable<String>(categoryId.value);
@@ -1825,6 +1883,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionEntry> {
           ..write('id: $id, ')
           ..write('userId: $userId, ')
           ..write('walletId: $walletId, ')
+          ..write('targetWalletId: $targetWalletId, ')
           ..write('categoryId: $categoryId, ')
           ..write('type: $type, ')
           ..write('amount: $amount, ')
@@ -2208,29 +2267,6 @@ typedef $$WalletsTableUpdateCompanionBuilder =
       Value<int> rowid,
     });
 
-final class $$WalletsTableReferences
-    extends BaseReferences<_$AppDatabase, $WalletsTable, WalletEntry> {
-  $$WalletsTableReferences(super.$_db, super.$_table, super.$_typedResult);
-
-  static MultiTypedResultKey<$TransactionsTable, List<TransactionEntry>>
-  _transactionsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
-    db.transactions,
-    aliasName: 'wallets__id__transactions__wallet_id',
-  );
-
-  $$TransactionsTableProcessedTableManager get transactionsRefs {
-    final manager = $$TransactionsTableTableManager(
-      $_db,
-      $_db.transactions,
-    ).filter((f) => f.walletId.id.sqlEquals($_itemColumn<String>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(_transactionsRefsTable($_db));
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-}
-
 class $$WalletsTableFilterComposer
     extends Composer<_$AppDatabase, $WalletsTable> {
   $$WalletsTableFilterComposer({
@@ -2294,31 +2330,6 @@ class $$WalletsTableFilterComposer
     column: $table.updatedAt,
     builder: (column) => ColumnFilters(column),
   );
-
-  Expression<bool> transactionsRefs(
-    Expression<bool> Function($$TransactionsTableFilterComposer f) f,
-  ) {
-    final $$TransactionsTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.transactions,
-      getReferencedColumn: (t) => t.walletId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$TransactionsTableFilterComposer(
-            $db: $db,
-            $table: $db.transactions,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
 }
 
 class $$WalletsTableOrderingComposer
@@ -2431,31 +2442,6 @@ class $$WalletsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
-
-  Expression<T> transactionsRefs<T extends Object>(
-    Expression<T> Function($$TransactionsTableAnnotationComposer a) f,
-  ) {
-    final $$TransactionsTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.transactions,
-      getReferencedColumn: (t) => t.walletId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$TransactionsTableAnnotationComposer(
-            $db: $db,
-            $table: $db.transactions,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
 }
 
 class $$WalletsTableTableManager
@@ -2469,9 +2455,12 @@ class $$WalletsTableTableManager
           $$WalletsTableAnnotationComposer,
           $$WalletsTableCreateCompanionBuilder,
           $$WalletsTableUpdateCompanionBuilder,
-          (WalletEntry, $$WalletsTableReferences),
+          (
+            WalletEntry,
+            BaseReferences<_$AppDatabase, $WalletsTable, WalletEntry>,
+          ),
           WalletEntry,
-          PrefetchHooks Function({bool transactionsRefs})
+          PrefetchHooks Function()
         > {
   $$WalletsTableTableManager(_$AppDatabase db, $WalletsTable table)
     : super(
@@ -2541,42 +2530,9 @@ class $$WalletsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable(table),
-                  $$WalletsTableReferences(db, table, e),
-                ),
-              )
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
               .toList(),
-          prefetchHooksCallback: ({transactionsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (transactionsRefs) db.transactions],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (transactionsRefs)
-                    await $_getPrefetchedData<
-                      WalletEntry,
-                      $WalletsTable,
-                      TransactionEntry
-                    >(
-                      currentTable: table,
-                      referencedTable: $$WalletsTableReferences
-                          ._transactionsRefsTable(db),
-                      managerFromTypedResult: (p0) => $$WalletsTableReferences(
-                        db,
-                        table,
-                        p0,
-                      ).transactionsRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.walletId == item.id),
-                      typedResults: items,
-                    ),
-                ];
-              },
-            );
-          },
+          prefetchHooksCallback: null,
         ),
       );
 }
@@ -2591,9 +2547,9 @@ typedef $$WalletsTableProcessedTableManager =
       $$WalletsTableAnnotationComposer,
       $$WalletsTableCreateCompanionBuilder,
       $$WalletsTableUpdateCompanionBuilder,
-      (WalletEntry, $$WalletsTableReferences),
+      (WalletEntry, BaseReferences<_$AppDatabase, $WalletsTable, WalletEntry>),
       WalletEntry,
-      PrefetchHooks Function({bool transactionsRefs})
+      PrefetchHooks Function()
     >;
 typedef $$CategoriesTableCreateCompanionBuilder =
     CategoriesCompanion Function({
@@ -2960,6 +2916,7 @@ typedef $$TransactionsTableCreateCompanionBuilder =
       required String id,
       Value<String?> userId,
       required String walletId,
+      Value<String?> targetWalletId,
       Value<String?> categoryId,
       required String type,
       required double amount,
@@ -2975,6 +2932,7 @@ typedef $$TransactionsTableUpdateCompanionBuilder =
       Value<String> id,
       Value<String?> userId,
       Value<String> walletId,
+      Value<String?> targetWalletId,
       Value<String?> categoryId,
       Value<String> type,
       Value<double> amount,
@@ -3002,6 +2960,23 @@ final class $$TransactionsTableReferences
       $_db.wallets,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_walletIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $WalletsTable _targetWalletIdTable(_$AppDatabase db) =>
+      db.wallets.createAlias('transactions__target_wallet_id__wallets__id');
+
+  $$WalletsTableProcessedTableManager? get targetWalletId {
+    final $_column = $_itemColumn<String>('target_wallet_id');
+    if ($_column == null) return null;
+    final manager = $$WalletsTableTableManager(
+      $_db,
+      $_db.wallets,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_targetWalletIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -3084,6 +3059,29 @@ class $$TransactionsTableFilterComposer
     final $$WalletsTableFilterComposer composer = $composerBuilder(
       composer: this,
       getCurrentColumn: (t) => t.walletId,
+      referencedTable: $db.wallets,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WalletsTableFilterComposer(
+            $db: $db,
+            $table: $db.wallets,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WalletsTableFilterComposer get targetWalletId {
+    final $$WalletsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.targetWalletId,
       referencedTable: $db.wallets,
       getReferencedColumn: (t) => t.id,
       builder:
@@ -3204,6 +3202,29 @@ class $$TransactionsTableOrderingComposer
     return composer;
   }
 
+  $$WalletsTableOrderingComposer get targetWalletId {
+    final $$WalletsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.targetWalletId,
+      referencedTable: $db.wallets,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WalletsTableOrderingComposer(
+            $db: $db,
+            $table: $db.wallets,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
   $$CategoriesTableOrderingComposer get categoryId {
     final $$CategoriesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -3293,6 +3314,29 @@ class $$TransactionsTableAnnotationComposer
     return composer;
   }
 
+  $$WalletsTableAnnotationComposer get targetWalletId {
+    final $$WalletsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.targetWalletId,
+      referencedTable: $db.wallets,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WalletsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.wallets,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
   $$CategoriesTableAnnotationComposer get categoryId {
     final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -3330,7 +3374,11 @@ class $$TransactionsTableTableManager
           $$TransactionsTableUpdateCompanionBuilder,
           (TransactionEntry, $$TransactionsTableReferences),
           TransactionEntry,
-          PrefetchHooks Function({bool walletId, bool categoryId})
+          PrefetchHooks Function({
+            bool walletId,
+            bool targetWalletId,
+            bool categoryId,
+          })
         > {
   $$TransactionsTableTableManager(_$AppDatabase db, $TransactionsTable table)
     : super(
@@ -3348,6 +3396,7 @@ class $$TransactionsTableTableManager
                 Value<String> id = const Value.absent(),
                 Value<String?> userId = const Value.absent(),
                 Value<String> walletId = const Value.absent(),
+                Value<String?> targetWalletId = const Value.absent(),
                 Value<String?> categoryId = const Value.absent(),
                 Value<String> type = const Value.absent(),
                 Value<double> amount = const Value.absent(),
@@ -3361,6 +3410,7 @@ class $$TransactionsTableTableManager
                 id: id,
                 userId: userId,
                 walletId: walletId,
+                targetWalletId: targetWalletId,
                 categoryId: categoryId,
                 type: type,
                 amount: amount,
@@ -3376,6 +3426,7 @@ class $$TransactionsTableTableManager
                 required String id,
                 Value<String?> userId = const Value.absent(),
                 required String walletId,
+                Value<String?> targetWalletId = const Value.absent(),
                 Value<String?> categoryId = const Value.absent(),
                 required String type,
                 required double amount,
@@ -3389,6 +3440,7 @@ class $$TransactionsTableTableManager
                 id: id,
                 userId: userId,
                 walletId: walletId,
+                targetWalletId: targetWalletId,
                 categoryId: categoryId,
                 type: type,
                 amount: amount,
@@ -3407,60 +3459,80 @@ class $$TransactionsTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({walletId = false, categoryId = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (walletId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.walletId,
-                                referencedTable: $$TransactionsTableReferences
-                                    ._walletIdTable(db),
-                                referencedColumn: $$TransactionsTableReferences
-                                    ._walletIdTable(db)
-                                    .id,
-                              )
-                              as T;
-                    }
-                    if (categoryId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.categoryId,
-                                referencedTable: $$TransactionsTableReferences
-                                    ._categoryIdTable(db),
-                                referencedColumn: $$TransactionsTableReferences
-                                    ._categoryIdTable(db)
-                                    .id,
-                              )
-                              as T;
-                    }
+          prefetchHooksCallback:
+              ({walletId = false, targetWalletId = false, categoryId = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (walletId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.walletId,
+                                    referencedTable:
+                                        $$TransactionsTableReferences
+                                            ._walletIdTable(db),
+                                    referencedColumn:
+                                        $$TransactionsTableReferences
+                                            ._walletIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+                        if (targetWalletId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.targetWalletId,
+                                    referencedTable:
+                                        $$TransactionsTableReferences
+                                            ._targetWalletIdTable(db),
+                                    referencedColumn:
+                                        $$TransactionsTableReferences
+                                            ._targetWalletIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+                        if (categoryId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.categoryId,
+                                    referencedTable:
+                                        $$TransactionsTableReferences
+                                            ._categoryIdTable(db),
+                                    referencedColumn:
+                                        $$TransactionsTableReferences
+                                            ._categoryIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -3477,7 +3549,11 @@ typedef $$TransactionsTableProcessedTableManager =
       $$TransactionsTableUpdateCompanionBuilder,
       (TransactionEntry, $$TransactionsTableReferences),
       TransactionEntry,
-      PrefetchHooks Function({bool walletId, bool categoryId})
+      PrefetchHooks Function({
+        bool walletId,
+        bool targetWalletId,
+        bool categoryId,
+      })
     >;
 typedef $$OfflineVoiceQueuesTableCreateCompanionBuilder =
     OfflineVoiceQueuesCompanion Function({

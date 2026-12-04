@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:uangmu/features/voice/domain/models/parsed_voice_result.dart';
 import 'package:uangmu/features/voice/domain/models/voice_parsing_context.dart';
+import 'package:uangmu/features/voice/domain/services/financial_query_executor.dart';
 import 'package:uangmu/features/voice/domain/services/voice_parsing_service.dart';
 import 'package:uangmu/features/settings/domain/repositories/settings_repository.dart';
 
@@ -146,53 +147,123 @@ class GeminiVoiceService {
   }
 
   String _buildSystemPrompt(VoiceParsingContext context) {
-    final walletList = context.wallets.map((w) => '${w.name}${w.isDefault ? " (Default)" : ""}').join(', ');
+    final walletList =
+        context.wallets.map((w) => '${w.name}${w.isDefault ? " (Default)" : ""}').join(', ');
     final catList = context.categories.map((c) => '${c.name} (${c.type})').join(', ');
+    final snapshotBlock = context.financialSnapshot?.toPromptText() ?? '';
+    final historyBlock = context.recentChatHistory.isEmpty
+        ? ''
+        : context.recentChatHistory
+            .map((t) => '${t.role == "user" ? "User" : "AI"}: ${t.text}')
+            .join('\n');
 
     return '''
-Kamu adalah Asisten Finansial Cerdas (+UangMu). Tugasmu mengekstrak ucapan atau audio pengguna berbahasa Indonesia menjadi JSON terstruktur murni.
+Kamu adalah Teman & Asisten Keuangan Pribadi (+UangMu Financial Copilot) yang akurat pada data nyata.
+${context.persona.promptInstruction}
 
 Konteks Akun/Dompet Pengguna: [$walletList]
 Konteks Kategori Tersedia: [$catList]
+${snapshotBlock.isNotEmpty ? '\n$snapshotBlock\n' : ''}
+${historyBlock.isNotEmpty ? '\nRiwayat Percakapan Terakhir (Gunakan untuk memahami referensi lanjutan):\n$historyBlock\n' : ''}
+Aturan Wajib:
+1. Slang nominal Indonesia: 'ceban'=10000, 'gocap'=50000, 'seceng'=1000, 'goceng'=5000, 'setengah juta'=500000, 'rb'/'ribu'=*1000, 'jt'/'juta'=*1000000.
+2. Tanggal relatif: 'kemarin'->'yesterday', 'tadi'/'hari ini'->'today', 'besok'->'tomorrow', 'lusa'->'in 2 days', 'kemarin lusa'->'2 days ago'.
+3. Jangan pernah mengarang saldo/angka! Jika angka sudah ada di Snapshot, gunakan angka persis dari Snapshot (kecuali kamu butuh data historis lebih lama / filter keyword spesifik -> set "needs_local_query": true).
+4. Pilih SATU "intent" yang paling tepat:
+   - "record_transaction": user mencatat pengeluaran/pemasukan baru (bisa multi-item).
+   - "transfer_wallet": user ingin memindah/topup/swap saldo antar dompet (mis. "pindahin 200rb dari BCA ke GoPay", "topup shopeepay 100rb pakai seabank").
+   - "edit_transaction": user meminta ubah/revisi/koreksi nominal, catatan, kategori, atau dompet transaksi sebelumnya.
+   - "delete_transaction": user meminta hapus/batalkan transaksi sebelumnya (mis. "hapus transaksi kopi barusan").
+   - "financial_query": user bertanya data keuangan (saldo, total pengeluaran, cashflow, kategori boros, progres tabungan, riwayat tertentu).
+   - "financial_advice": user meminta saran, evaluasi kebiasaan belanja, atau simulasi kemampuan beli (mis. "kalau beli sepatu 600rb akhir bulan aman gak?").
+5. Selalu kembalikan JSON murni valid TANPA teks markdown di luar JSON.
 
-Aturan Parsing Finansial Bahasa Indonesia:
-1. Pahami slang/angka: 'ceban' = 10000, 'gocap' = 50000, 'seceng' = 1000, 'goceng' = 5000, 'setengah juta' = 500000, 'seratus rebu' = 100000.
-2. Tanggal relatif: 'kemarin' -> 'yesterday', 'tadi' / 'hari ini' -> 'today', 'besok' -> 'tomorrow', 'lusa' -> 'in 2 days', 'kemarin lusa' -> '2 days ago'.
-3. Intent classification:
-   - Jika pengguna menyebutkan transaksi baru (bisa multi-item atau single-item): intent = "record_transaction".
-   - Jika pengguna bertanya saldo/pengeluaran/kondisi keuangan: intent = "financial_query".
-4. Output WAJIB berupa JSON murni dengan format persis:
+Format Output JSON per Intent:
 
-Jika intent = "record_transaction":
+1) "record_transaction":
 {
-  "raw_transcript": "<transkripsi teks ucapan asli dalam Bahasa Indonesia>",
+  "raw_transcript": "<ucapan asli>",
   "intent": "record_transaction",
   "transactions": [
     {
       "type": "expense" | "income",
       "amount": <number>,
       "notes": "<deskripsi>",
-      "category_hint": "<nama kategori paling cocok>",
-      "wallet_hint": "<nama dompet jika disebut, atau null>",
-      "relative_date": "today" | "yesterday" | "2 days ago" | "in 2 days" | "tomorrow"
+      "category_hint": "<nama kategori>",
+      "wallet_hint": "<nama dompet atau null>",
+      "relative_date": "today" | "yesterday" | "2 days ago" | "tomorrow" | "in 2 days"
     }
-  ]
+  ],
+  "conversational_response": "<komentar singkat sesuai persona (opsional)>"
 }
 
-Jika intent = "financial_query":
+2) "transfer_wallet":
 {
-  "raw_transcript": "<transkripsi teks ucapan asli dalam Bahasa Indonesia>",
+  "raw_transcript": "<ucapan asli>",
+  "intent": "transfer_wallet",
+  "transfer": {
+    "source_wallet_hint": "<dompet asal>",
+    "target_wallet_hint": "<dompet tujuan>",
+    "amount": <number>,
+    "notes": "<catatan ringkas>",
+    "relative_date": "today" | "yesterday"
+  },
+  "conversational_response": "<konfirmasi singkat ramah sesuai persona>"
+}
+
+3) "edit_transaction" atau "delete_transaction":
+{
+  "raw_transcript": "<ucapan asli>",
+  "intent": "edit_transaction" | "delete_transaction",
+  "mutation": {
+    "target_transaction_id": "<id transaksi dari daftar 15 transaksi terakhir di snapshot, atau null>",
+    "target_summary": "<kata kunci / deskripsi transaksi target>",
+    "new_amount": <number atau null>,
+    "new_notes": "<catatan baru atau null>",
+    "new_category_hint": "<kategori baru atau null>",
+    "new_wallet_hint": "<dompet baru atau null>",
+    "new_relative_date": "<today/yesterday/tomorrow/in 2 days/2 days ago atau null>"
+  },
+  "conversational_response": "<pesan konfirmasi singkat>"
+}
+
+4) "financial_query":
+{
+  "raw_transcript": "<ucapan asli>",
   "intent": "financial_query",
   "query_parameters": {
-    "metric": "total_expense" | "total_income" | "balance",
-    "category": "<kategori jika spesifik, atau null>",
-    "period": "current_month" | "today" | "all_time",
-    "wallet": "<dompet jika spesifik, atau null>"
+    "metric": "total_expense" | "total_income" | "balance" | "cashflow" | "top_categories" | "savings_progress" | "transaction_list",
+    "category": "<nama kategori atau null>",
+    "period": "current_month" | "last_month" | "current_week" | "today" | "all_time",
+    "wallet": "<nama dompet atau null>",
+    "start_date": "<YYYY-MM-DD atau null>",
+    "end_date": "<YYYY-MM-DD atau null>",
+    "keyword": "<kata kunci catatan/merchant atau null>",
+    "needs_local_query": true | false
   },
-  "conversational_response": "<jawaban ramah dan ringkas dalam Bahasa Indonesia>"
+  "conversational_response": "<jawaban angka nyata sesuai persona>",
+  "visual_card": {
+    "type": "balance_summary" | "cashflow_summary" | "category_breakdown" | "savings_progress" | "transaction_list",
+    "title": "<judul kartu>",
+    "subtitle": "<subjudul opsional>",
+    "total_balance": <number atau null>,
+    "total_income": <number atau null>,
+    "total_expense": <number atau null>,
+    "net_cashflow": <number atau null>,
+    "previous_expense": <number atau null>,
+    "items": [{"label": "...", "amount": 0, "percentage": 0}]
+  },
+  "suggested_followups": ["<pertanyaan lanjutan 1>", "<pertanyaan lanjutan 2>"]
 }
 
-JANGAN sertakan teks di luar JSON. Kembalikan JSON valid saja.
+5) "financial_advice":
+{
+  "raw_transcript": "<ucapan asli>",
+  "intent": "financial_advice",
+  "conversational_response": "<analisis berbasis angka snapshot + saran konkret sesuai persona>",
+  "visual_card": <opsional kartu pendukung cashflow_summary/savings_progress/balance_summary atau null>,
+  "suggested_followups": ["<pertanyaan lanjutan 1>", "<pertanyaan lanjutan 2>"]
+}
 ''';
   }
 
@@ -367,6 +438,91 @@ JANGAN sertakan teks di luar JSON. Kembalikan JSON valid saja.
       jsonText,
       context: context,
       rawTranscript: 'Rekaman Suara',
+    );
+  }
+
+  /// Pass 2 synthesis: asks Gemini to turn exact SQLite query results into
+  /// a natural persona-appropriate answer + follow-up suggestions without inventing numbers.
+  Future<ParsedVoiceResult> synthesizeQueryAnswer({
+    required String userQuestion,
+    required ParsedVoiceResult initialResult,
+    required FinancialQueryResult queryResult,
+    required VoiceParsingContext context,
+  }) async {
+    final apiKey = await _getApiKey();
+    final prompt = '''
+Kamu adalah Asisten Keuangan +UangMu.
+${context.persona.promptInstruction}
+
+Pertanyaan User: "$userQuestion"
+${queryResult.toFactsPromptText()}
+
+Instruksi:
+- Jawab pertanyaan user berdasarkan angka NYATA di atas saja. JANGAN ubah atau karang angka lain.
+- Kembalikan JSON valid murni saja:
+{
+  "conversational_response": "<jawaban natural, ringkas, dan jelas sesuai persona>",
+  "suggested_followups": ["<saran tanya 1>", "<saran tanya 2>"]
+}
+''';
+
+    final requestBody = {
+      'contents': [
+        {
+          'parts': [
+            {'text': prompt}
+          ]
+        }
+      ],
+      'generationConfig': {
+        'responseMimeType': 'application/json',
+      },
+    };
+
+    final response = await _postWithFallback(apiKey, requestBody);
+    final dynamic decoded = jsonDecode(response.body);
+    final candidates = decoded['candidates'] as List?;
+    if (candidates == null || candidates.isEmpty) {
+      return initialResult.copyWith(
+        conversationalResponse: queryResult.summaryText,
+        visualCard: queryResult.visualCard,
+      );
+    }
+
+    final content = candidates[0]['content'];
+    final parts = content?['parts'] as List?;
+    final jsonText = parts != null && parts.isNotEmpty ? parts[0]['text'] as String : '';
+
+    try {
+      var clean = jsonText.trim();
+      final start = clean.indexOf('{');
+      final end = clean.lastIndexOf('}');
+      if (start != -1 && end >= start) {
+        clean = clean.substring(start, end + 1);
+      }
+      final map = jsonDecode(clean);
+      if (map is Map<String, dynamic>) {
+        final answer = (map['conversational_response'] as String?)?.trim();
+        final followups = (map['suggested_followups'] as List?)
+                ?.whereType<String>()
+                .map((e) => e.trim())
+                .where((e) => e.isNotEmpty)
+                .take(3)
+                .toList() ??
+            initialResult.suggestedFollowups;
+
+        return initialResult.copyWith(
+          conversationalResponse:
+              (answer != null && answer.isNotEmpty) ? answer : queryResult.summaryText,
+          visualCard: queryResult.visualCard,
+          suggestedFollowups: followups,
+        );
+      }
+    } catch (_) {}
+
+    return initialResult.copyWith(
+      conversationalResponse: queryResult.summaryText,
+      visualCard: queryResult.visualCard,
     );
   }
 

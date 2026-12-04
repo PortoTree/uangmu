@@ -11,8 +11,13 @@ class VoiceChatMessage {
   final bool isTyping;
   final VoiceIntent? intent;
   final List<ParsedTransactionItem> transactions;
+  final ParsedTransferItem? transfer;
+  final ParsedTransactionMutation? mutation;
+  final AiVisualCardData? visualCard;
+  final List<String> suggestedFollowups;
   final bool isKeyMissing;
   final bool isSaved;
+  final bool isCancelled;
 
   const VoiceChatMessage({
     required this.id,
@@ -22,8 +27,13 @@ class VoiceChatMessage {
     this.isTyping = false,
     this.intent,
     this.transactions = const [],
+    this.transfer,
+    this.mutation,
+    this.visualCard,
+    this.suggestedFollowups = const [],
     this.isKeyMissing = false,
     this.isSaved = false,
+    this.isCancelled = false,
   });
 
   VoiceChatMessage copyWith({
@@ -32,8 +42,13 @@ class VoiceChatMessage {
     bool? isTyping,
     VoiceIntent? intent,
     List<ParsedTransactionItem>? transactions,
+    ParsedTransferItem? transfer,
+    ParsedTransactionMutation? mutation,
+    AiVisualCardData? visualCard,
+    List<String>? suggestedFollowups,
     bool? isKeyMissing,
     bool? isSaved,
+    bool? isCancelled,
   }) {
     return VoiceChatMessage(
       id: id,
@@ -43,8 +58,13 @@ class VoiceChatMessage {
       isTyping: isTyping ?? this.isTyping,
       intent: intent ?? this.intent,
       transactions: transactions ?? this.transactions,
+      transfer: transfer ?? this.transfer,
+      mutation: mutation ?? this.mutation,
+      visualCard: visualCard ?? this.visualCard,
+      suggestedFollowups: suggestedFollowups ?? this.suggestedFollowups,
       isKeyMissing: isKeyMissing ?? this.isKeyMissing,
       isSaved: isSaved ?? this.isSaved,
+      isCancelled: isCancelled ?? this.isCancelled,
     );
   }
 
@@ -57,7 +77,12 @@ class VoiceChatMessage {
       'intent': intent?.name,
       'isKeyMissing': isKeyMissing,
       'isSaved': isSaved,
+      'isCancelled': isCancelled,
       'transactions': transactions.map(_transactionToJson).toList(),
+      'transfer': transfer?.toJson(),
+      'mutation': mutation?.toJson(),
+      'visualCard': visualCard?.toJson(),
+      'suggestedFollowups': suggestedFollowups,
     };
   }
 
@@ -83,6 +108,11 @@ class VoiceChatMessage {
         .map(_transactionFromJson)
         .toList();
 
+    final rawTransfer = json['transfer'];
+    final rawMutation = json['mutation'];
+    final rawCard = json['visualCard'];
+    final rawFollowups = json['suggestedFollowups'] as List<dynamic>? ?? const [];
+
     return VoiceChatMessage(
       id: (json['id'] as String?) ?? DateTime.now().microsecondsSinceEpoch.toString(),
       role: role,
@@ -90,8 +120,14 @@ class VoiceChatMessage {
       isVoice: json['isVoice'] as bool? ?? false,
       intent: intent,
       transactions: parsedTransactions,
+      transfer: rawTransfer is Map<String, dynamic> ? ParsedTransferItem.fromJson(rawTransfer) : null,
+      mutation:
+          rawMutation is Map<String, dynamic> ? ParsedTransactionMutation.fromJson(rawMutation) : null,
+      visualCard: rawCard is Map<String, dynamic> ? AiVisualCardData.fromJson(rawCard) : null,
+      suggestedFollowups: rawFollowups.whereType<String>().toList(),
       isKeyMissing: json['isKeyMissing'] as bool? ?? false,
       isSaved: json['isSaved'] as bool? ?? false,
+      isCancelled: json['isCancelled'] as bool? ?? false,
     );
   }
 

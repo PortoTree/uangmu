@@ -1,19 +1,28 @@
 import 'dart:io';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:uangmu/features/transaction/domain/repositories/transaction_repository.dart';
 import '../../data/services/audio_recording_service.dart';
 import '../../data/services/gemini_voice_service.dart';
+import '../../domain/models/parsed_voice_result.dart';
+import '../../domain/models/voice_parsing_context.dart';
+import '../../domain/services/financial_query_executor.dart';
 import 'voice_event.dart';
 import 'voice_state.dart';
 
 class VoiceBloc extends Bloc<VoiceEvent, VoiceState> {
   final AudioRecordingService recordingService;
   final GeminiVoiceService geminiVoiceService;
+  final TransactionRepository? transactionRepository;
+  final FinancialQueryExecutor queryExecutor;
   String? _currentAudioPath;
 
   VoiceBloc({
     required this.recordingService,
     required this.geminiVoiceService,
-  }) : super(const VoiceInitial()) {
+    this.transactionRepository,
+    FinancialQueryExecutor? queryExecutor,
+  })  : queryExecutor = queryExecutor ?? const FinancialQueryExecutor(),
+        super(const VoiceInitial()) {
     on<StartRecordingVoiceEvent>(_onStartRecording);
     on<StopRecordingVoiceEvent>(_onStopRecording);
     on<CancelRecordingVoiceEvent>(_onCancelRecording);
@@ -67,8 +76,13 @@ class VoiceBloc extends Bloc<VoiceEvent, VoiceState> {
         file,
         context: event.context,
       );
+      final finalized = await _finalizeResult(
+        result,
+        result.rawTranscript,
+        event.context,
+      );
 
-      emit(VoiceSuccess(result: result));
+      emit(VoiceSuccess(result: finalized));
     } on GeminiApiKeyMissingException catch (e) {
       emit(VoiceError(message: e.message, isKeyMissing: true));
     } catch (e) {
@@ -98,12 +112,58 @@ class VoiceBloc extends Bloc<VoiceEvent, VoiceState> {
         event.text,
         context: event.context,
       );
-      emit(VoiceSuccess(result: result));
+      final finalized = await _finalizeResult(
+        result,
+        event.text,
+        event.context,
+      );
+      emit(VoiceSuccess(result: finalized));
     } on GeminiApiKeyMissingException catch (e) {
       emit(VoiceError(message: e.message, isKeyMissing: true));
     } catch (e) {
       emit(VoiceError(message: 'Gagal memproses teks: $e'));
     }
   }
-}
 
+  Future<ParsedVoiceResult> _finalizeResult(
+    ParsedVoiceResult initialResult,
+    String userInput,
+    VoiceParsingContext context,
+  ) async {
+    final txRepo = transactionRepository;
+    if (txRepo == null || initialResult.intent != VoiceIntent.financialQuery) {
+      return initialResult;
+    }
+
+    final params = initialResult.queryParameters ?? const FinancialQueryParam();
+    if (!params.needsLocalQuery && initialResult.visualCard != null) {
+      return initialResult;
+    }
+
+    final queryResult = await queryExecutor.execute(
+      params: params,
+      transactionRepository: txRepo,
+      wallets: context.wallets,
+      categories: context.categories,
+      referenceDate: context.referenceDate,
+    );
+
+    if (!params.needsLocalQuery) {
+      return initialResult.copyWith(visualCard: queryResult.visualCard);
+    }
+
+    try {
+      return await geminiVoiceService.synthesizeQueryAnswer(
+        userQuestion: userInput,
+        initialResult: initialResult,
+        queryResult: queryResult,
+        context: context,
+      );
+    } catch (_) {
+      return initialResult.copyWith(
+        conversationalResponse: queryResult.summaryText,
+        visualCard: queryResult.visualCard,
+      );
+    }
+  }
+}

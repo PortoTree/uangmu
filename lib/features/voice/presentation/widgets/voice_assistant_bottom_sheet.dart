@@ -14,12 +14,15 @@ import 'package:uangmu/features/transaction/presentation/bloc/transaction_bloc.d
 import 'package:uangmu/features/transaction/presentation/bloc/transaction_event.dart';
 import 'package:uangmu/features/wallet/presentation/bloc/wallet_bloc.dart';
 import '../../data/services/voice_chat_storage.dart';
+import '../../domain/models/ai_persona.dart';
 import '../../domain/models/parsed_voice_result.dart';
 import '../../domain/models/voice_chat_message.dart';
 import '../../domain/models/voice_parsing_context.dart';
+import '../../domain/services/financial_snapshot_builder.dart';
 import '../bloc/voice_bloc.dart';
 import '../bloc/voice_event.dart';
 import '../bloc/voice_state.dart';
+import 'voice_visual_cards.dart';
 
 class VoiceAssistantBottomSheet extends StatefulWidget {
   final SettingsRepository settingsRepository;
@@ -56,6 +59,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   bool _isCheckingApiKey = true;
   bool _isByokEnabled = true;
   bool _hasApiKey = false;
+  AiPersona _activePersona = AiPersona.supportiveFriend;
 
   VoiceChatStorage get _storage => widget.chatStorage ?? const VoiceChatStorage();
   bool get _isApiKeyReady => _isByokEnabled && _hasApiKey;
@@ -106,12 +110,14 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   Future<void> _initializeChatData() async {
     final byok = await widget.settingsRepository.isByokEnabled();
     final key = await widget.settingsRepository.getGeminiApiKey();
+    final persona = await widget.settingsRepository.getAiPersona();
     final hasKey = key != null && key.trim().isNotEmpty;
 
     if (!mounted) return;
     setState(() {
       _isByokEnabled = byok;
       _hasApiKey = hasKey;
+      _activePersona = persona;
       _isCheckingApiKey = false;
       if (_isApiKeyReady && _messages.isEmpty) {
         _messages.add(_createWelcomeMessage());
@@ -204,11 +210,55 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     return '$minutes:$seconds';
   }
 
-  VoiceParsingContext _buildParsingContext() {
+  Future<VoiceParsingContext> _buildParsingContext() async {
     final wallets = context.read<WalletBloc>().state.wallets;
+
+    TransactionRepository? txRepo;
+    try {
+      txRepo = context.read<TransactionRepository>();
+    } catch (_) {
+      txRepo = null;
+    }
+
+    const snapshotBuilder = FinancialSnapshotBuilder();
+    final FinancialSnapshot snapshot;
+    if (txRepo != null) {
+      snapshot = await snapshotBuilder.buildFromRepository(
+        wallets: wallets,
+        transactionRepository: txRepo,
+      );
+    } else {
+      List<TransactionModel> cachedTxs = const [];
+      try {
+        cachedTxs = context.read<TransactionBloc>().state.transactions;
+      } catch (_) {}
+      snapshot = snapshotBuilder.build(
+        wallets: wallets,
+        transactions: cachedTxs,
+      );
+    }
+
+    final historyCandidates = _messages
+        .where((m) => !m.isTyping && m.role != VoiceChatRole.error && m.text.trim().isNotEmpty)
+        .toList();
+    final recentTurns = (historyCandidates.length > 8
+            ? historyCandidates.sublist(historyCandidates.length - 8)
+            : historyCandidates)
+        .map(
+          (m) => VoiceChatTurn(
+            role: m.role == VoiceChatRole.user ? 'user' : 'ai',
+            text: m.text,
+          ),
+        )
+        .toList();
+
     return VoiceParsingContext(
       wallets: wallets,
       categories: _cachedCategories,
+      persona: _activePersona,
+      financialSnapshot: snapshot,
+      recentChatHistory: recentTurns,
+      recentTransactions: snapshot.recentTransactions,
     );
   }
 
@@ -221,10 +271,9 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     _startTimer();
   }
 
-  void _stopRecording() {
+  Future<void> _stopRecording() async {
     _stopTimer();
     final durationLabel = _formatDuration(_recordSeconds);
-    final parsingContext = _buildParsingContext();
 
     setState(() {
       _messages.removeWhere((m) => m.isTyping);
@@ -252,6 +301,8 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     _persistMessages();
     _scrollToBottom();
 
+    final parsingContext = await _buildParsingContext();
+    if (!mounted) return;
     context.read<VoiceBloc>().add(StopRecordingVoiceEvent(context: parsingContext));
   }
 
@@ -260,11 +311,10 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     context.read<VoiceBloc>().add(const CancelRecordingVoiceEvent());
   }
 
-  void _sendTextPrompt([String? overrideText]) {
+  Future<void> _sendTextPrompt([String? overrideText]) async {
     final text = (overrideText ?? _textController.text).trim();
     if (text.isEmpty || _awaitingAiResponse) return;
 
-    final parsingContext = _buildParsingContext();
     setState(() {
       _messages.removeWhere((m) => m.isTyping);
       _messages.add(
@@ -293,6 +343,8 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     _persistMessages();
     _scrollToBottom();
 
+    final parsingContext = await _buildParsingContext();
+    if (!mounted) return;
     context.read<VoiceBloc>().add(
           ProcessTextVoiceEvent(
             text: text,
@@ -433,30 +485,74 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
           }
         }
 
-        if (result.intent == VoiceIntent.financialQuery) {
-          _messages.add(
-            VoiceChatMessage(
-              id: _nextId(),
-              role: VoiceChatRole.ai,
-              intent: VoiceIntent.financialQuery,
-              text: result.conversationalResponse ??
-                  'Tidak ada data keuangan yang ditemukan untuk pertanyaan tersebut.',
-            ),
-          );
-        } else {
-          final items = List<ParsedTransactionItem>.from(result.transactions);
-          final summaryText = items.isEmpty
-              ? 'Belum ada transaksi yang terdeteksi. Coba sebutkan nominal dan keterangannya, ya!'
-              : 'Aku mendeteksi ${items.length} transaksi. Ketuk item jika ingin mengubah detailnya:';
-          _messages.add(
-            VoiceChatMessage(
-              id: _nextId(),
-              role: VoiceChatRole.ai,
-              intent: VoiceIntent.recordTransaction,
-              text: summaryText,
-              transactions: items,
-            ),
-          );
+        switch (result.intent) {
+          case VoiceIntent.financialQuery:
+          case VoiceIntent.financialAdvice:
+            _messages.add(
+              VoiceChatMessage(
+                id: _nextId(),
+                role: VoiceChatRole.ai,
+                intent: result.intent,
+                text: result.conversationalResponse ??
+                    'Tidak ada data keuangan yang ditemukan untuk pertanyaan tersebut.',
+                visualCard: result.visualCard,
+                suggestedFollowups: result.suggestedFollowups,
+              ),
+            );
+            break;
+
+          case VoiceIntent.transferWallet:
+            _messages.add(
+              VoiceChatMessage(
+                id: _nextId(),
+                role: VoiceChatRole.ai,
+                intent: VoiceIntent.transferWallet,
+                text: result.conversationalResponse ??
+                    'Berikut konfirmasi Swap/Pindah saldo antar dompet:',
+                transfer: result.transfer,
+                suggestedFollowups: result.suggestedFollowups,
+              ),
+            );
+            break;
+
+          case VoiceIntent.editTransaction:
+          case VoiceIntent.deleteTransaction:
+            _messages.add(
+              VoiceChatMessage(
+                id: _nextId(),
+                role: VoiceChatRole.ai,
+                intent: result.intent,
+                text: result.conversationalResponse ??
+                    (result.intent == VoiceIntent.deleteTransaction
+                        ? 'Pastikan transaksi di bawah ini benar sebelum dihapus:'
+                        : 'Periksa perubahan transaksi berikut sebelum diterapkan:'),
+                mutation: result.mutation,
+                suggestedFollowups: result.suggestedFollowups,
+              ),
+            );
+            break;
+
+          case VoiceIntent.recordTransaction:
+          case VoiceIntent.unknown:
+            final items = List<ParsedTransactionItem>.from(result.transactions);
+            final summaryText = (result.conversationalResponse != null &&
+                    result.conversationalResponse!.trim().isNotEmpty)
+                ? result.conversationalResponse!
+                : (items.isEmpty
+                    ? 'Belum ada transaksi yang terdeteksi. Coba sebutkan nominal dan keterangannya, ya!'
+                    : 'Aku mendeteksi ${items.length} transaksi. Ketuk item jika ingin mengubah detailnya:');
+            _messages.add(
+              VoiceChatMessage(
+                id: _nextId(),
+                role: VoiceChatRole.ai,
+                intent: items.isNotEmpty ? VoiceIntent.recordTransaction : result.intent,
+                text: summaryText,
+                transactions: items,
+                visualCard: result.visualCard,
+                suggestedFollowups: result.suggestedFollowups,
+              ),
+            );
+            break;
         }
       });
       _persistMessages();
@@ -526,13 +622,98 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     await _persistMessages();
 
     if (!mounted) return;
-    Navigator.of(context).pop();
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(
-        content: Text('${drafts.length} Transaksi berhasil dicatat otomatis!'),
+        content: Text('${drafts.length} Transaksi berhasil dicatat! Lanjutkan ngobrol yuk.'),
         backgroundColor: const Color(0xFF10B981),
       ),
     );
+  }
+
+  Future<void> _confirmTransfer(String messageId) async {
+    final msgIndex = _messages.indexWhere((m) => m.id == messageId);
+    if (msgIndex == -1) return;
+    final msg = _messages[msgIndex];
+    final transfer = msg.transfer;
+    if (transfer == null || msg.isSaved || msg.isCancelled) return;
+
+    final sourceId = transfer.resolvedSourceWalletId;
+    final targetId = transfer.resolvedTargetWalletId;
+    if (sourceId == null || targetId == null || sourceId == targetId || transfer.amount <= 0) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('Pastikan dompet asal dan tujuan berbeda serta nominal > 0.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
+    context.read<TransactionBloc>().add(
+          CreateTransferEvent(
+            sourceWalletId: sourceId,
+            targetWalletId: targetId,
+            amount: transfer.amount,
+            notes: transfer.notes,
+            transactionDate: transfer.resolvedDate,
+          ),
+        );
+
+    setState(() {
+      _messages[msgIndex] = msg.copyWith(isSaved: true);
+    });
+    await _persistMessages();
+  }
+
+  Future<void> _confirmMutation(String messageId) async {
+    final msgIndex = _messages.indexWhere((m) => m.id == messageId);
+    if (msgIndex == -1) return;
+    final msg = _messages[msgIndex];
+    final mutation = msg.mutation;
+    if (mutation == null ||
+        msg.isSaved ||
+        msg.isCancelled ||
+        mutation.targetTransactionId == null ||
+        mutation.targetTransactionId!.isEmpty) {
+      return;
+    }
+
+    final txBloc = context.read<TransactionBloc>();
+    if (mutation.isDelete) {
+      txBloc.add(DeleteTransactionEvent(mutation.targetTransactionId!));
+    } else {
+      final walletId =
+          mutation.resolvedWalletId ?? mutation.originalWalletId ?? context.read<WalletBloc>().state.defaultWallet?.id;
+      final effectiveAmount = mutation.newAmount ?? mutation.originalAmount;
+      if (walletId == null || effectiveAmount == null || effectiveAmount <= 0) return;
+
+      txBloc.add(
+        UpdateTransactionEvent(
+          transactionId: mutation.targetTransactionId!,
+          walletId: walletId,
+          targetWalletId: mutation.originalTargetWalletId,
+          categoryId: mutation.resolvedCategoryId ?? mutation.originalCategoryId,
+          type: (mutation.targetType ?? TransactionType.expense).value,
+          amount: effectiveAmount,
+          notes: mutation.newNotes ?? mutation.originalNotes,
+          transactionDate: mutation.newDate ?? mutation.originalDate ?? DateTime.now(),
+        ),
+      );
+    }
+
+    setState(() {
+      _messages[msgIndex] = msg.copyWith(isSaved: true);
+    });
+    await _persistMessages();
+  }
+
+  Future<void> _cancelAction(String messageId) async {
+    final msgIndex = _messages.indexWhere((m) => m.id == messageId);
+    if (msgIndex == -1) return;
+    setState(() {
+      _messages[msgIndex] = _messages[msgIndex].copyWith(isCancelled: true);
+    });
+    await _persistMessages();
   }
 
   Future<void> _showEditTransactionModal(String messageId, int index) async {
@@ -994,22 +1175,79 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                 ),
               ),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    const Text(
                       'AI Asisten UangMu',
                       style:
                           TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    Text(
-                      'Catat & tanya keuanganmu',
-                      style: TextStyle(fontSize: 11, color: Colors.black54),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    const SizedBox(height: 2),
+                    PopupMenuButton<AiPersona>(
+                      key: const ValueKey('voice_persona_pill'),
+                      padding: EdgeInsets.zero,
+                      initialValue: _activePersona,
+                      onSelected: (next) async {
+                        setState(() => _activePersona = next);
+                        await widget.settingsRepository.setAiPersona(next);
+                      },
+                      itemBuilder: (ctx) => AiPersona.values.map((p) {
+                        return PopupMenuItem<AiPersona>(
+                          value: p,
+                          child: Row(
+                            children: [
+                              Icon(
+                                p == _activePersona
+                                    ? Icons.check_circle_rounded
+                                    : Icons.radio_button_unchecked_rounded,
+                                size: 16,
+                                color: p == _activePersona ? const Color(0xFF10B981) : Colors.grey,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  p.label,
+                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF3F4F6),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.grey.shade300),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.auto_awesome_rounded,
+                                size: 11.5, color: Color(0xFF059669)),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                _activePersona.shortLabel,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.black87,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            Icon(Icons.expand_more_rounded, size: 14, color: Colors.grey.shade600),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -1499,6 +1737,52 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
             height: 1.4,
           ),
         ),
+        if (msg.visualCard != null) ...[
+          const SizedBox(height: 10),
+          AiVisualCardWidget(data: msg.visualCard!),
+        ],
+        if (msg.intent == VoiceIntent.transferWallet && msg.transfer != null) ...[
+          const SizedBox(height: 10),
+          Builder(
+            builder: (ctx) {
+              final wallets = ctx.read<WalletBloc>().state.wallets;
+              final trf = msg.transfer!;
+              final srcName = wallets
+                      .where((w) => w.id == trf.resolvedSourceWalletId)
+                      .firstOrNull
+                      ?.name ??
+                  trf.sourceWalletHint ??
+                  'Dompet Asal';
+              final tgtName = wallets
+                      .where((w) => w.id == trf.resolvedTargetWalletId)
+                      .firstOrNull
+                      ?.name ??
+                  trf.targetWalletHint ??
+                  'Dompet Tujuan';
+              return TransferConfirmationCard(
+                transfer: trf,
+                sourceName: srcName,
+                targetName: tgtName,
+                isSaved: msg.isSaved,
+                isCancelled: msg.isCancelled,
+                onConfirm: () => _confirmTransfer(msg.id),
+                onCancel: () => _cancelAction(msg.id),
+              );
+            },
+          ),
+        ],
+        if ((msg.intent == VoiceIntent.editTransaction ||
+                msg.intent == VoiceIntent.deleteTransaction) &&
+            msg.mutation != null) ...[
+          const SizedBox(height: 10),
+          MutationConfirmationCard(
+            mutation: msg.mutation!,
+            isSaved: msg.isSaved,
+            isCancelled: msg.isCancelled,
+            onConfirm: () => _confirmMutation(msg.id),
+            onCancel: () => _cancelAction(msg.id),
+          ),
+        ],
         if (msg.intent == VoiceIntent.recordTransaction && msg.transactions.isNotEmpty) ...[
           const SizedBox(height: 10),
           ...List.generate(msg.transactions.length, (index) {
@@ -1637,6 +1921,25 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                 ),
               ),
             ),
+        ],
+        if (msg.suggestedFollowups.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: msg.suggestedFollowups.map((followup) {
+              return ActionChip(
+                onPressed: _awaitingAiResponse ? null : () => _sendTextPrompt(followup),
+                backgroundColor: Colors.white,
+                side: BorderSide(color: Colors.grey.shade300),
+                visualDensity: VisualDensity.compact,
+                label: Text(
+                  followup,
+                  style: const TextStyle(fontSize: 11.5, color: Colors.black87),
+                ),
+              );
+            }).toList(),
+          ),
         ],
       ],
     );

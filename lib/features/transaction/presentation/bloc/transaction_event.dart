@@ -69,3 +69,65 @@ class DeleteTransactionEvent extends TransactionEvent {
   @override
   List<Object?> get props => [transactionId];
 }
+
+class CreateTransferEvent extends TransactionEvent {
+  final String sourceWalletId;
+  final String targetWalletId;
+  final double amount;
+  final String? notes;
+  final DateTime transactionDate;
+  final String? rawVoiceTranscript;
+
+  const CreateTransferEvent({
+    required this.sourceWalletId,
+    required this.targetWalletId,
+    required this.amount,
+    this.notes,
+    required this.transactionDate,
+    this.rawVoiceTranscript,
+  });
+
+  @override
+  List<Object?> get props => [
+        sourceWalletId,
+        targetWalletId,
+        amount,
+        notes,
+        transactionDate,
+        rawVoiceTranscript,
+      ];
+}
+
+class UpdateTransactionEvent extends TransactionEvent {
+  final String transactionId;
+  final String walletId;
+  final String? targetWalletId;
+  final String? categoryId;
+  final String type;
+  final double amount;
+  final String? notes;
+  final DateTime transactionDate;
+
+  const UpdateTransactionEvent({
+    required this.transactionId,
+    required this.walletId,
+    this.targetWalletId,
+    this.categoryId,
+    required this.type,
+    required this.amount,
+    this.notes,
+    required this.transactionDate,
+  });
+
+  @override
+  List<Object?> get props => [
+        transactionId,
+        walletId,
+        targetWalletId,
+        categoryId,
+        type,
+        amount,
+        notes,
+        transactionDate,
+      ];
+}

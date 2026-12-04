@@ -19,6 +19,8 @@ class TransactionBloc extends Bloc<TransactionEvent, TransactionState> {
     on<LoadCategoriesEvent>(_onLoadCategories);
     on<CreateTransactionEvent>(_onCreateTransaction);
     on<CreateBatchTransactionsEvent>(_onCreateBatchTransactions);
+    on<CreateTransferEvent>(_onCreateTransfer);
+    on<UpdateTransactionEvent>(_onUpdateTransaction);
     on<DeleteTransactionEvent>(_onDeleteTransaction);
 
     // Watch transactions stream
@@ -103,6 +105,50 @@ class TransactionBloc extends Bloc<TransactionEvent, TransactionState> {
   ) async {
     try {
       await transactionRepository.createBatchTransactions(event.drafts);
+    } catch (e) {
+      emit(state.copyWith(
+        status: TransactionStatus.error,
+        errorMessage: e.toString(),
+      ));
+    }
+  }
+
+  Future<void> _onCreateTransfer(
+    CreateTransferEvent event,
+    Emitter<TransactionState> emit,
+  ) async {
+    try {
+      await transactionRepository.createTransfer(
+        sourceWalletId: event.sourceWalletId,
+        targetWalletId: event.targetWalletId,
+        amount: event.amount,
+        notes: event.notes,
+        transactionDate: event.transactionDate,
+        rawVoiceTranscript: event.rawVoiceTranscript,
+      );
+    } catch (e) {
+      emit(state.copyWith(
+        status: TransactionStatus.error,
+        errorMessage: e.toString(),
+      ));
+    }
+  }
+
+  Future<void> _onUpdateTransaction(
+    UpdateTransactionEvent event,
+    Emitter<TransactionState> emit,
+  ) async {
+    try {
+      await transactionRepository.updateTransaction(
+        transactionId: event.transactionId,
+        walletId: event.walletId,
+        targetWalletId: event.targetWalletId,
+        categoryId: event.categoryId,
+        type: event.type,
+        amount: event.amount,
+        notes: event.notes,
+        transactionDate: event.transactionDate,
+      );
     } catch (e) {
       emit(state.copyWith(
         status: TransactionStatus.error,

@@ -38,8 +38,9 @@ class Transactions extends Table {
   TextColumn get id => text()();
   TextColumn get userId => text().nullable()();
   TextColumn get walletId => text().references(Wallets, #id)();
+  TextColumn get targetWalletId => text().nullable().references(Wallets, #id)();
   TextColumn get categoryId => text().nullable().references(Categories, #id)();
-  TextColumn get type => text()(); // income, expense
+  TextColumn get type => text()(); // income, expense, transfer (Swap/Pindah)
   RealColumn get amount => real()();
   TextColumn get notes => text().nullable()();
   DateTimeColumn get transactionDate => dateTime()();

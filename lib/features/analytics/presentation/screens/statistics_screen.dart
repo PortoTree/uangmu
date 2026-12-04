@@ -124,9 +124,12 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   }
 
   void _showTransactionDetail(BuildContext context, TransactionModel tx) {
+    final isTransfer = tx.isTransfer;
     final isExpense = tx.isExpense;
-    final color = isExpense ? AppColors.danger : AppColors.success;
-    final sign = isExpense ? '-' : '+';
+    final color = isTransfer
+        ? AppColors.primary
+        : (isExpense ? AppColors.danger : AppColors.success);
+    final sign = isTransfer ? '⇄ ' : (isExpense ? '-' : '+');
     String fullDateFormatted;
     try {
       fullDateFormatted = DateFormat('EEEE, dd MMMM yyyy • HH:mm', 'id_ID').format(tx.transactionDate);
@@ -197,7 +200,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
-                        isExpense ? 'Pengeluaran' : 'Pemasukan',
+                        isTransfer
+                            ? 'Swap/Pindah'
+                            : (isExpense ? 'Pengeluaran' : 'Pemasukan'),
                         style: TextStyle(
                           color: color,
                           fontSize: 12,
@@ -222,17 +227,25 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               const SizedBox(height: 20),
 
               // Info Table Rows
-              _buildDetailRow(
-                icon: Icons.category_rounded,
-                label: 'Kategori',
-                value: tx.category?.name ?? 'Lain-lain',
-              ),
-              const Divider(height: 20, color: AppColors.border),
-              _buildDetailRow(
-                icon: Icons.account_balance_wallet_rounded,
-                label: 'Sumber Dana',
-                value: tx.wallet?.name ?? 'Dompet Utama',
-              ),
+              if (isTransfer) ...[
+                _buildDetailRow(
+                  icon: Icons.swap_horiz_rounded,
+                  label: 'Perpindahan',
+                  value: '${tx.wallet?.name ?? "Dompet"} → ${tx.targetWallet?.name ?? "Tujuan"}',
+                ),
+              ] else ...[
+                _buildDetailRow(
+                  icon: Icons.category_rounded,
+                  label: 'Kategori',
+                  value: tx.category?.name ?? 'Lain-lain',
+                ),
+                const Divider(height: 20, color: AppColors.border),
+                _buildDetailRow(
+                  icon: Icons.account_balance_wallet_rounded,
+                  label: 'Sumber Dana',
+                  value: tx.wallet?.name ?? 'Dompet Utama',
+                ),
+              ],
               const Divider(height: 20, color: AppColors.border),
               _buildDetailRow(
                 icon: Icons.calendar_today_rounded,

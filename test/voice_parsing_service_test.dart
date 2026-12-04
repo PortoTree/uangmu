@@ -199,5 +199,108 @@ void main() {
       expect(result.conversationalResponse, contains('Rp 850.000'));
       expect(result.queryParameters?.category, 'makanan');
     });
+
+    test('should parse financial_advice, transfer_wallet, edit_transaction, delete_transaction, visual_card, and followups', () {
+      final recentTx = TransactionModel(
+        id: 'tx-copy-1',
+        walletId: 'w-2',
+        categoryId: 'cat_makanan',
+        type: 'expense',
+        amount: 25000,
+        notes: 'Kopi Kenangan',
+        transactionDate: now,
+        createdAt: now,
+        wallet: wallets[1],
+        category: categories.first,
+      );
+      final copilotContext = VoiceParsingContext(
+        wallets: wallets,
+        categories: categories,
+        referenceDate: now,
+        recentTransactions: [recentTx],
+      );
+
+      // 1. financial_advice with visual card + followups
+      final advice = service.parseNluResponse(
+        '''
+        {
+          "intent": "financial_advice",
+          "conversational_response": "Cashflow kamu masih surplus, aman beli sepatu kalau tetap sisihkan 20% tabungan.",
+          "visual_card": {
+            "type": "cashflow_summary",
+            "title": "Cashflow Bulan Ini",
+            "total_income": 5000000,
+            "total_expense": 1200000,
+            "net_cashflow": 3800000
+          },
+          "suggested_followups": ["Cek kategori paling boros", "Lihat progres tabungan"]
+        }
+        ''',
+        context: copilotContext,
+      );
+      expect(advice.intent, VoiceIntent.financialAdvice);
+      expect(advice.visualCard?.type, AiVisualCardType.cashflowSummary);
+      expect(advice.visualCard?.netCashflow, 3800000);
+      expect(advice.suggestedFollowups, ['Cek kategori paling boros', 'Lihat progres tabungan']);
+
+      // 2. transfer_wallet (Swap/Pindah)
+      final transfer = service.parseNluResponse(
+        '''
+        {
+          "intent": "transfer_wallet",
+          "transfer": {
+            "source_wallet_hint": "seabank",
+            "target_wallet_hint": "gopay",
+            "amount": 200000,
+            "notes": "Topup GoPay bulanan",
+            "relative_date": "today"
+          },
+          "conversational_response": "Siap, aku buatkan konfirmasi Swap/Pindah Rp 200.000 dari Seabank ke GoPay."
+        }
+        ''',
+        context: copilotContext,
+      );
+      expect(transfer.intent, VoiceIntent.transferWallet);
+      expect(transfer.transfer?.resolvedSourceWalletId, 'w-1');
+      expect(transfer.transfer?.resolvedTargetWalletId, 'w-2');
+      expect(transfer.transfer?.amount, 200000);
+
+      // 3. edit_transaction resolving target by keyword when id missing
+      final edit = service.parseNluResponse(
+        '''
+        {
+          "intent": "edit_transaction",
+          "mutation": {
+            "target_summary": "kopi kenangan",
+            "new_amount": 35000,
+            "new_notes": "Kopi Kenangan Jumbo"
+          }
+        }
+        ''',
+        context: copilotContext,
+      );
+      expect(edit.intent, VoiceIntent.editTransaction);
+      expect(edit.mutation?.isDelete, isFalse);
+      expect(edit.mutation?.targetTransactionId, 'tx-copy-1');
+      expect(edit.mutation?.originalAmount, 25000);
+      expect(edit.mutation?.newAmount, 35000);
+
+      // 4. delete_transaction resolving by explicit id
+      final del = service.parseNluResponse(
+        '''
+        {
+          "intent": "delete_transaction",
+          "mutation": {
+            "target_transaction_id": "tx-copy-1",
+            "target_summary": "Kopi Kenangan"
+          }
+        }
+        ''',
+        context: copilotContext,
+      );
+      expect(del.intent, VoiceIntent.deleteTransaction);
+      expect(del.mutation?.isDelete, isTrue);
+      expect(del.mutation?.targetTransactionId, 'tx-copy-1');
+    });
   });
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../domain/repositories/settings_repository.dart';
 import '../../../voice/data/services/gemini_voice_service.dart';
+import '../../../voice/domain/models/ai_persona.dart';
 
 class SettingsScreen extends StatefulWidget {
   final SettingsRepository settingsRepository;
@@ -23,6 +24,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isLoading = true;
   bool _isObscured = true;
   bool _hasSavedKey = false;
+  AiPersona _selectedPersona = AiPersona.supportiveFriend;
 
   bool _isTesting = false;
   String? _testResult;
@@ -43,10 +45,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _loadSettings() async {
     final apiKey = await widget.settingsRepository.getGeminiApiKey();
     final byok = await widget.settingsRepository.isByokEnabled();
+    final persona = await widget.settingsRepository.getAiPersona();
 
     if (mounted) {
       setState(() {
         _isByokEnabled = byok;
+        _selectedPersona = persona;
         if (apiKey != null && apiKey.isNotEmpty) {
           _keyController.text = apiKey;
           _hasSavedKey = true;
@@ -363,6 +367,128 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   ),
                                 ),
                         ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  // Kepribadian Asisten AI Card
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.04),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0EA5E9).withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(
+                                Icons.psychology_alt_rounded,
+                                color: Color(0xFF0EA5E9),
+                                size: 22,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Kepribadian Asisten AI',
+                                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                  ),
+                                  Text(
+                                    'Pilih gaya bicara & saran asisten keuanganmu',
+                                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        for (final persona in AiPersona.values) ...[
+                          InkWell(
+                            key: ValueKey('settings_persona_${persona.name}'),
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () async {
+                              setState(() => _selectedPersona = persona);
+                              await widget.settingsRepository.setAiPersona(persona);
+                            },
+                            child: Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              decoration: BoxDecoration(
+                                color: _selectedPersona == persona
+                                    ? theme.colorScheme.primary.withValues(alpha: 0.08)
+                                    : const Color(0xFFF9FAFB),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: _selectedPersona == persona
+                                      ? theme.colorScheme.primary
+                                      : Colors.grey.shade200,
+                                  width: _selectedPersona == persona ? 1.5 : 1,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    _selectedPersona == persona
+                                        ? Icons.radio_button_checked_rounded
+                                        : Icons.radio_button_off_rounded,
+                                    color: _selectedPersona == persona
+                                        ? theme.colorScheme.primary
+                                        : Colors.grey.shade400,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          persona.label,
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: _selectedPersona == persona
+                                                ? theme.colorScheme.primary
+                                                : Colors.black87,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          persona.shortDescription,
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            color: Colors.black54,
+                                            height: 1.3,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

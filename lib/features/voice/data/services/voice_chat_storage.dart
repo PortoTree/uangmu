@@ -8,9 +8,9 @@ class VoiceChatStorage {
   static const int maxShortcuts = 6;
 
   static const List<String> defaultShortcuts = [
+    'Cek kondisi keuanganku bulan ini',
     'Makan siang 25rb pakai SeaBank',
-    'Beli bensin 30rb dan kopi 18rb',
-    'Total pengeluaran minggu ini berapa?',
+    'Pindahin 200rb dari BCA ke GoPay',
   ];
 
   final SharedPreferences? _prefsOverride;

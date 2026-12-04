@@ -52,9 +52,12 @@ class TransactionListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isTransfer = transaction.isTransfer;
     final isExpense = transaction.isExpense;
-    final color = isExpense ? AppColors.danger : AppColors.success;
-    final sign = isExpense ? '-' : '+';
+    final color = isTransfer
+        ? AppColors.primary
+        : (isExpense ? AppColors.danger : AppColors.success);
+    final sign = isTransfer ? '⇄ ' : (isExpense ? '-' : '+');
     String dateFormatted;
     try {
       dateFormatted = DateFormat('dd MMM, HH:mm', 'id_ID').format(transaction.transactionDate);
@@ -88,7 +91,7 @@ class TransactionListItem extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Row(
               children: [
-                // Category Icon
+                // Category / Swap Icon
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
@@ -96,7 +99,9 @@ class TransactionListItem extends StatelessWidget {
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Icon(
-                    _getCategoryIcon(transaction.category?.icon),
+                    isTransfer
+                        ? Icons.swap_horiz_rounded
+                        : _getCategoryIcon(transaction.category?.icon),
                     color: color,
                     size: 22,
                   ),
@@ -111,7 +116,10 @@ class TransactionListItem extends StatelessWidget {
                       Text(
                         transaction.notes?.isNotEmpty == true
                             ? transaction.notes!
-                            : (transaction.category?.name ?? (isExpense ? 'Pengeluaran' : 'Pemasukan')),
+                            : (isTransfer
+                                ? 'Swap/Pindah Saldo'
+                                : (transaction.category?.name ??
+                                    (isExpense ? 'Pengeluaran' : 'Pemasukan'))),
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 14,
@@ -124,11 +132,18 @@ class TransactionListItem extends StatelessWidget {
                       Builder(
                         builder: (context) {
                           final subtitleParts = <String>[];
-                          if (transaction.notes?.isNotEmpty == true && transaction.category != null) {
-                            subtitleParts.add(transaction.category!.name);
-                          }
-                          if (transaction.wallet != null) {
-                            subtitleParts.add(transaction.wallet!.name);
+                          if (isTransfer) {
+                            subtitleParts.add('Swap/Pindah');
+                            final sourceName = transaction.wallet?.name ?? 'Dompet';
+                            final targetName = transaction.targetWallet?.name ?? 'Tujuan';
+                            subtitleParts.add('$sourceName → $targetName');
+                          } else {
+                            if (transaction.notes?.isNotEmpty == true && transaction.category != null) {
+                              subtitleParts.add(transaction.category!.name);
+                            }
+                            if (transaction.wallet != null) {
+                              subtitleParts.add(transaction.wallet!.name);
+                            }
                           }
                           subtitleParts.add(dateFormatted);
 

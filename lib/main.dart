@@ -8,6 +8,7 @@ import 'features/wallet/presentation/bloc/wallet_bloc.dart';
 import 'features/wallet/presentation/bloc/wallet_event.dart';
 import 'features/category/data/repositories/category_repository_impl.dart';
 import 'features/transaction/data/repositories/transaction_repository_impl.dart';
+import 'features/transaction/domain/repositories/transaction_repository.dart';
 import 'features/transaction/presentation/bloc/transaction_bloc.dart';
 import 'features/transaction/presentation/bloc/transaction_event.dart';
 import 'features/settings/domain/repositories/settings_repository.dart';
@@ -89,6 +90,7 @@ class UangMuApp extends StatelessWidget {
       providers: [
         RepositoryProvider<SettingsRepository>.value(value: settingsRepository),
         RepositoryProvider<CategoryRepository>.value(value: categoryRepository),
+        RepositoryProvider<TransactionRepository>.value(value: transactionRepository),
         RepositoryProvider<GeminiVoiceService>.value(value: geminiVoiceService),
         RepositoryProvider<MarketRepository>.value(value: activeMarketRepo),
       ],
@@ -107,6 +109,7 @@ class UangMuApp extends StatelessWidget {
             create: (_) => VoiceBloc(
               recordingService: audioRecordingService,
               geminiVoiceService: geminiVoiceService,
+              transactionRepository: transactionRepository,
             ),
           ),
           BlocProvider<MarketBloc>(
