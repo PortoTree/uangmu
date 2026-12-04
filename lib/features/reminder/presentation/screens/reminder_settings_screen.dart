@@ -249,6 +249,90 @@ class _ReminderSettingsScreenState extends State<ReminderSettingsScreen> {
 
                   const SizedBox(height: 22),
                   const Text(
+                    'Pemantau Pintar Otomatis',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _buildCard(
+                    child: Column(
+                      children: [
+                        SwitchListTile.adaptive(
+                          key: const ValueKey('reminder_overspending_switch'),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                          title: const Text(
+                            'Deteksi Boros Otomatis',
+                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                          ),
+                          subtitle: Text(
+                            'Ingatkan saat pengeluaran harian melonjak >${_settings.overspendingSpikePercent}% di atas rata-rata',
+                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                          ),
+                          activeTrackColor: AppColors.primary,
+                          value: _settings.autoOverspendingAlert,
+                          onChanged: (val) =>
+                              _updateSettings(_settings.copyWith(autoOverspendingAlert: val)),
+                        ),
+                        if (_settings.autoOverspendingAlert) ...[
+                          Divider(height: 1, color: Colors.grey.shade200),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                            child: Row(
+                              children: [
+                                const Expanded(
+                                  child: Text(
+                                    'Ambang Lonjakan Boros',
+                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                                DropdownButton<int>(
+                                  value: const [30, 50, 100].contains(_settings.overspendingSpikePercent)
+                                      ? _settings.overspendingSpikePercent
+                                      : 50,
+                                  underline: const SizedBox.shrink(),
+                                  items: const [
+                                    DropdownMenuItem(value: 30, child: Text('+30%')),
+                                    DropdownMenuItem(value: 50, child: Text('+50%')),
+                                    DropdownMenuItem(value: 100, child: Text('+100%')),
+                                  ],
+                                  onChanged: (val) {
+                                    if (val != null) {
+                                      _updateSettings(
+                                        _settings.copyWith(overspendingSpikePercent: val),
+                                      );
+                                    }
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        Divider(height: 1, color: Colors.grey.shade200),
+                        SwitchListTile.adaptive(
+                          key: const ValueKey('reminder_savings_milestone_switch'),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                          title: const Text(
+                            'Milestone Target Tabungan',
+                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                          ),
+                          subtitle: const Text(
+                            'Kirim notifikasi saat dompet tabungan capai 50%, 80%, & 100%',
+                            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                          ),
+                          activeTrackColor: AppColors.primary,
+                          value: _settings.autoSavingsMilestone,
+                          onChanged: (val) =>
+                              _updateSettings(_settings.copyWith(autoSavingsMilestone: val)),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 22),
+                  const Text(
                     'Suara Notifikasi',
                     style: TextStyle(
                       fontSize: 15,

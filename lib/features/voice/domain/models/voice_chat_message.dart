@@ -13,6 +13,7 @@ class VoiceChatMessage {
   final List<ParsedTransactionItem> transactions;
   final ParsedTransferItem? transfer;
   final ParsedTransactionMutation? mutation;
+  final ParsedReminderDraft? reminder;
   final AiVisualCardData? visualCard;
   final List<String> suggestedFollowups;
   final bool isKeyMissing;
@@ -30,6 +31,7 @@ class VoiceChatMessage {
     this.transactions = const [],
     this.transfer,
     this.mutation,
+    this.reminder,
     this.visualCard,
     this.suggestedFollowups = const [],
     this.isKeyMissing = false,
@@ -77,6 +79,16 @@ class VoiceChatMessage {
           mutation: result.mutation,
           suggestedFollowups: result.suggestedFollowups,
         );
+      case VoiceIntent.createReminder:
+        return VoiceChatMessage(
+          id: id,
+          role: VoiceChatRole.ai,
+          intent: VoiceIntent.createReminder,
+          text: result.conversationalResponse ??
+              'Siap! Periksa detail pengingat berikut sebelum diaktifkan:',
+          reminder: result.reminder,
+          suggestedFollowups: result.suggestedFollowups,
+        );
       case VoiceIntent.recordTransaction:
       case VoiceIntent.unknown:
         final items = List<ParsedTransactionItem>.from(result.transactions);
@@ -106,6 +118,7 @@ class VoiceChatMessage {
     List<ParsedTransactionItem>? transactions,
     ParsedTransferItem? transfer,
     ParsedTransactionMutation? mutation,
+    ParsedReminderDraft? reminder,
     AiVisualCardData? visualCard,
     List<String>? suggestedFollowups,
     bool? isKeyMissing,
@@ -123,6 +136,7 @@ class VoiceChatMessage {
       transactions: transactions ?? this.transactions,
       transfer: transfer ?? this.transfer,
       mutation: mutation ?? this.mutation,
+      reminder: reminder ?? this.reminder,
       visualCard: visualCard ?? this.visualCard,
       suggestedFollowups: suggestedFollowups ?? this.suggestedFollowups,
       isKeyMissing: isKeyMissing ?? this.isKeyMissing,
@@ -146,6 +160,7 @@ class VoiceChatMessage {
       'transactions': transactions.map(_transactionToJson).toList(),
       'transfer': transfer?.toJson(),
       'mutation': mutation?.toJson(),
+      'reminder': reminder?.toJson(),
       'visualCard': visualCard?.toJson(),
       'suggestedFollowups': suggestedFollowups,
     };
@@ -175,6 +190,7 @@ class VoiceChatMessage {
 
     final rawTransfer = json['transfer'];
     final rawMutation = json['mutation'];
+    final rawReminder = json['reminder'];
     final rawCard = json['visualCard'];
     final rawFollowups = json['suggestedFollowups'] as List<dynamic>? ?? const [];
 
@@ -188,6 +204,8 @@ class VoiceChatMessage {
       transfer: rawTransfer is Map<String, dynamic> ? ParsedTransferItem.fromJson(rawTransfer) : null,
       mutation:
           rawMutation is Map<String, dynamic> ? ParsedTransactionMutation.fromJson(rawMutation) : null,
+      reminder:
+          rawReminder is Map<String, dynamic> ? ParsedReminderDraft.fromJson(rawReminder) : null,
       visualCard: rawCard is Map<String, dynamic> ? AiVisualCardData.fromJson(rawCard) : null,
       suggestedFollowups: rawFollowups.whereType<String>().toList(),
       isKeyMissing: json['isKeyMissing'] as bool? ?? false,

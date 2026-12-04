@@ -99,6 +99,20 @@ class VoiceParsingService {
             suggestedFollowups: followups,
           );
 
+        case 'create_reminder':
+          final reminderMap = decoded['reminder'] is Map<String, dynamic>
+              ? decoded['reminder'] as Map<String, dynamic>
+              : decoded;
+          final reminder = _parseReminderDraft(reminderMap, context, now);
+          return ParsedVoiceResult(
+            rawTranscript: effectiveTranscript,
+            intent: VoiceIntent.createReminder,
+            conversationalResponse: conversationalResponse,
+            reminder: reminder,
+            visualCard: visualCard,
+            suggestedFollowups: followups,
+          );
+
         case 'record_transaction':
           final rawTxList = decoded['transactions'];
           final List<ParsedTransactionItem> items = [];
@@ -152,6 +166,91 @@ class VoiceParsingService {
         .where((e) => e.isNotEmpty)
         .take(3)
         .toList();
+  }
+
+  ParsedReminderDraft _parseReminderDraft(
+    Map<String, dynamic> json,
+    VoiceParsingContext context,
+    DateTime referenceDate,
+  ) {
+    final rawType = (json['reminder_type'] ?? json['reminderType'] ?? 'scheduled_bill')
+        .toString()
+        .trim()
+        .toLowerCase();
+    final reminderType = switch (rawType) {
+      'spending_limit' || 'budget' || 'limit' => 'spending_limit',
+      'low_balance' || 'balance' || 'saldo' => 'low_balance',
+      _ => 'scheduled_bill',
+    };
+
+    final rawFreq = (json['frequency'] ?? 'monthly').toString().trim().toLowerCase();
+    final frequency = switch (rawFreq) {
+      'daily' || 'harian' => 'daily',
+      'weekly' || 'mingguan' => 'weekly',
+      _ => 'monthly',
+    };
+
+    final titleRaw = (json['title'] as String? ?? '').trim();
+    final amount = _asDouble(json['amount']) ?? 0.0;
+    final categoryHint = (json['category_hint'] ?? json['categoryHint']) as String?;
+    final walletHint = (json['wallet_hint'] ?? json['walletHint']) as String?;
+    final relDate = (json['relative_date'] ?? json['relativeDate']) as String?;
+    final timeStr = (json['time'] as String? ?? '').trim();
+
+    String? resolvedCatId;
+    String? resolvedCatName;
+    if (categoryHint != null && categoryHint.trim().isNotEmpty) {
+      final candidateId = _resolveCategoryId(categoryHint, 'expense', context.categories);
+      final matched = context.categories.where((c) => c.id == candidateId).firstOrNull;
+      if (matched != null && matched.id != 'cat_lainnya') {
+        resolvedCatId = matched.id;
+        resolvedCatName = matched.name;
+      }
+    }
+
+    String? resolvedWalletId;
+    String? resolvedWalletName;
+    if (walletHint != null && walletHint.trim().isNotEmpty) {
+      resolvedWalletId = _resolveWalletIdOrNull(walletHint, context.wallets);
+      resolvedWalletName =
+          context.wallets.where((w) => w.id == resolvedWalletId).firstOrNull?.name;
+    }
+
+    var scheduledAt = _resolveDate(relDate, referenceDate);
+    final timeParts = timeStr.split(RegExp(r'[:.]'));
+    if (timeParts.length >= 2) {
+      final h = int.tryParse(timeParts[0]) ?? 9;
+      final m = int.tryParse(timeParts[1]) ?? 0;
+      scheduledAt = DateTime(
+        scheduledAt.year,
+        scheduledAt.month,
+        scheduledAt.day,
+        h.clamp(0, 23),
+        m.clamp(0, 59),
+      );
+    } else {
+      scheduledAt = DateTime(scheduledAt.year, scheduledAt.month, scheduledAt.day, 9, 0);
+    }
+
+    return ParsedReminderDraft(
+      reminderType: reminderType,
+      title: titleRaw.isNotEmpty
+          ? titleRaw
+          : switch (reminderType) {
+              'spending_limit' => 'Batas Pengeluaran',
+              'low_balance' => 'Peringatan Saldo Minimum',
+              _ => 'Pengingat Tagihan',
+            },
+      amount: amount,
+      frequency: frequency,
+      categoryHint: categoryHint,
+      walletHint: walletHint,
+      resolvedCategoryId: resolvedCatId,
+      resolvedCategoryName: resolvedCatName,
+      resolvedWalletId: resolvedWalletId,
+      resolvedWalletName: resolvedWalletName,
+      resolvedScheduledAt: scheduledAt,
+    );
   }
 
   ParsedTransferItem _parseTransferItem(

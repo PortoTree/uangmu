@@ -6,6 +6,8 @@ import 'package:uangmu/core/utils/currency_formatter.dart';
 import 'package:uangmu/core/utils/smooth_modal.dart';
 import 'package:uangmu/features/category/domain/models/category_model.dart';
 import 'package:uangmu/features/category/domain/repositories/category_repository.dart';
+import 'package:uangmu/features/reminder/data/services/reminder_notification_service.dart';
+import 'package:uangmu/features/reminder/data/services/reminder_storage.dart';
 import 'package:uangmu/features/settings/domain/repositories/settings_repository.dart';
 import 'package:uangmu/features/settings/presentation/screens/settings_screen.dart';
 import 'package:uangmu/features/transaction/domain/models/transaction_model.dart';
@@ -679,6 +681,58 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
       );
     }
 
+    setState(() {
+      _messages[msgIndex] = msg.copyWith(isSaved: true);
+    });
+    await _persistMessages();
+  }
+
+  Future<void> _confirmReminder(String messageId) async {
+    final msgIndex = _messages.indexWhere((m) => m.id == messageId);
+    if (msgIndex == -1) return;
+    final msg = _messages[msgIndex];
+    final draft = msg.reminder;
+    if (draft == null || msg.isSaved || msg.isCancelled) return;
+
+    final type = switch (draft.reminderType) {
+      'spending_limit' => ReminderType.spendingLimit,
+      'low_balance' => ReminderType.lowBalance,
+      _ => ReminderType.scheduledBill,
+    };
+    final freq = switch (draft.frequency) {
+      'daily' => ReminderFrequency.daily,
+      'weekly' => ReminderFrequency.weekly,
+      _ => ReminderFrequency.monthly,
+    };
+
+    const reminderStorage = ReminderStorage();
+    const notifService = ReminderNotificationService();
+    final existing = await reminderStorage.loadReminders();
+    final settings = await reminderStorage.loadSettings();
+
+    final newItem = ReminderItem(
+      id: 'rem_ai_${DateTime.now().microsecondsSinceEpoch}',
+      title: draft.title,
+      amount: draft.amount,
+      frequency: freq,
+      scheduledAt: draft.resolvedScheduledAt,
+      type: type,
+      categoryId: draft.resolvedCategoryId,
+      categoryName: draft.resolvedCategoryName ?? draft.categoryHint,
+      walletId: draft.resolvedWalletId,
+      walletName: draft.resolvedWalletName ?? draft.walletHint,
+    );
+
+    await reminderStorage.saveReminders([...existing, newItem]);
+    if (type == ReminderType.scheduledBill) {
+      await notifService.scheduleReminder(newItem, settings);
+    } else if (mounted) {
+      final wallets = context.read<WalletBloc>().state.wallets;
+      final txs = context.read<TransactionBloc>().state.transactions;
+      await notifService.evaluateAndNotify(wallets: wallets, transactions: txs);
+    }
+
+    if (!mounted) return;
     setState(() {
       _messages[msgIndex] = msg.copyWith(isSaved: true);
     });
@@ -1918,6 +1972,16 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
             isSaved: msg.isSaved,
             isCancelled: msg.isCancelled,
             onConfirm: () => _confirmMutation(msg.id),
+            onCancel: () => _cancelAction(msg.id),
+          ),
+        ],
+        if (msg.intent == VoiceIntent.createReminder && msg.reminder != null) ...[
+          const SizedBox(height: 10),
+          ReminderConfirmationCard(
+            reminder: msg.reminder!,
+            isSaved: msg.isSaved,
+            isCancelled: msg.isCancelled,
+            onConfirm: () => _confirmReminder(msg.id),
             onCancel: () => _cancelAction(msg.id),
           ),
         ],

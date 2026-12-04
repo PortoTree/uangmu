@@ -11,7 +11,10 @@ import 'package:uangmu/features/account/presentation/screens/account_screen.dart
 import 'package:uangmu/features/analytics/presentation/screens/statistics_screen.dart';
 import 'package:uangmu/features/dashboard/presentation/screens/dashboard_screen.dart';
 import 'package:uangmu/features/notification/presentation/screens/notification_screen.dart';
+import 'package:uangmu/features/reminder/data/services/reminder_notification_service.dart';
 import 'package:uangmu/features/settings/domain/repositories/settings_repository.dart';
+import 'package:uangmu/features/transaction/presentation/bloc/transaction_bloc.dart';
+import 'package:uangmu/features/transaction/presentation/bloc/transaction_state.dart';
 import 'package:uangmu/features/transaction/presentation/widgets/add_transaction_bottom_sheet.dart';
 import 'package:uangmu/features/voice/data/services/voice_chat_storage.dart';
 import 'package:uangmu/features/voice/domain/models/voice_chat_message.dart';
@@ -38,6 +41,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   final ScrollController _dashboardScrollController = ScrollController();
   final ValueNotifier<double> _homeHeaderProgress = ValueNotifier<double>(0.0);
   final VoiceChatStorage _voiceChatStorage = const VoiceChatStorage();
+  final ReminderNotificationService _reminderNotificationService =
+      const ReminderNotificationService();
+  bool _isEvaluatingReminders = false;
   int _currentIndex = 0;
   bool _isBalanceHidden = false;
   Offset? _assistantOffset;
@@ -51,6 +57,24 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     super.initState();
     _loadBalanceVisibility();
     _dashboardScrollController.addListener(_onDashboardScroll);
+    _reminderNotificationService.initializeOnAppStart();
+  }
+
+  Future<void> _evaluateSmartReminders() async {
+    if (_isEvaluatingReminders || !mounted) return;
+    _isEvaluatingReminders = true;
+    try {
+      final wallets = context.read<WalletBloc>().state.wallets;
+      final txs = context.read<TransactionBloc>().state.transactions;
+      if (wallets.isEmpty && txs.isEmpty) return;
+      await _reminderNotificationService.evaluateAndNotify(
+        wallets: wallets,
+        transactions: txs,
+      );
+    } catch (_) {
+    } finally {
+      _isEvaluatingReminders = false;
+    }
   }
 
   @override
@@ -574,8 +598,26 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       ),
     ];
 
-    return BlocListener<VoiceBloc, VoiceState>(
-      listener: _handleBackgroundVoiceState,
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<VoiceBloc, VoiceState>(
+          listener: _handleBackgroundVoiceState,
+        ),
+        BlocListener<TransactionBloc, TransactionState>(
+          listener: (context, txState) {
+            if (txState.status == TransactionStatus.loaded) {
+              _evaluateSmartReminders();
+            }
+          },
+        ),
+        BlocListener<WalletBloc, WalletState>(
+          listener: (context, walletState) {
+            if (walletState.status == WalletStatus.loaded) {
+              _evaluateSmartReminders();
+            }
+          },
+        ),
+      ],
       child: ValueListenableBuilder<double>(
         valueListenable: _homeHeaderProgress,
         builder: (context, progress, child) {

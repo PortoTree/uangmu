@@ -17,10 +17,18 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
+        ReminderAlarmReceiver.ensureAllChannels(this)
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "ensureChannels" -> {
+                        ReminderAlarmReceiver.ensureAllChannels(this)
+                        result.success(true)
+                    }
+
                     "requestPermission" -> {
+                        ReminderAlarmReceiver.ensureAllChannels(this)
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             val granted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
                                 PackageManager.PERMISSION_GRANTED

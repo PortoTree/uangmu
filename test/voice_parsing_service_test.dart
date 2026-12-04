@@ -301,6 +301,29 @@ void main() {
       expect(del.intent, VoiceIntent.deleteTransaction);
       expect(del.mutation?.isDelete, isTrue);
       expect(del.mutation?.targetTransactionId, 'tx-copy-1');
+
+      // 5. create_reminder for spending_limit
+      final reminder = service.parseNluResponse(
+        '''
+        {
+          "intent": "create_reminder",
+          "reminder": {
+            "reminder_type": "spending_limit",
+            "title": "Batas Jajan Bulanan",
+            "amount": 500000,
+            "frequency": "monthly",
+            "category_hint": "makanan",
+            "time": "09:00"
+          },
+          "conversational_response": "Siap, aku siapkan batas pengeluaran makanan Rp 500.000/bulan."
+        }
+        ''',
+        context: copilotContext,
+      );
+      expect(reminder.intent, VoiceIntent.createReminder);
+      expect(reminder.reminder?.reminderType, 'spending_limit');
+      expect(reminder.reminder?.amount, 500000);
+      expect(reminder.reminder?.resolvedCategoryId, 'cat_makanan');
     });
   });
 }

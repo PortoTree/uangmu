@@ -13,6 +13,7 @@ enum VoiceIntent {
   transferWallet,
   editTransaction,
   deleteTransaction,
+  createReminder,
   unknown,
 }
 
@@ -435,6 +436,67 @@ class FinancialQueryParam {
   }
 }
 
+class ParsedReminderDraft {
+  final String reminderType; // scheduled_bill | spending_limit | low_balance
+  final String title;
+  final double amount;
+  final String frequency; // daily | weekly | monthly
+  final String? categoryHint;
+  final String? walletHint;
+  final String? resolvedCategoryId;
+  final String? resolvedCategoryName;
+  final String? resolvedWalletId;
+  final String? resolvedWalletName;
+  final DateTime resolvedScheduledAt;
+
+  const ParsedReminderDraft({
+    required this.reminderType,
+    required this.title,
+    required this.amount,
+    this.frequency = 'monthly',
+    this.categoryHint,
+    this.walletHint,
+    this.resolvedCategoryId,
+    this.resolvedCategoryName,
+    this.resolvedWalletId,
+    this.resolvedWalletName,
+    required this.resolvedScheduledAt,
+  });
+
+  Map<String, dynamic> toJson() {
+    return {
+      'reminderType': reminderType,
+      'title': title,
+      'amount': amount,
+      'frequency': frequency,
+      'categoryHint': categoryHint,
+      'walletHint': walletHint,
+      'resolvedCategoryId': resolvedCategoryId,
+      'resolvedCategoryName': resolvedCategoryName,
+      'resolvedWalletId': resolvedWalletId,
+      'resolvedWalletName': resolvedWalletName,
+      'resolvedScheduledAt': resolvedScheduledAt.toIso8601String(),
+    };
+  }
+
+  factory ParsedReminderDraft.fromJson(Map<String, dynamic> json) {
+    return ParsedReminderDraft(
+      reminderType: (json['reminderType'] as String?) ?? 'scheduled_bill',
+      title: (json['title'] as String?) ?? 'Pengingat Keuangan',
+      amount: _asDouble(json['amount']) ?? 0.0,
+      frequency: (json['frequency'] as String?) ?? 'monthly',
+      categoryHint: json['categoryHint'] as String?,
+      walletHint: json['walletHint'] as String?,
+      resolvedCategoryId: json['resolvedCategoryId'] as String?,
+      resolvedCategoryName: json['resolvedCategoryName'] as String?,
+      resolvedWalletId: json['resolvedWalletId'] as String?,
+      resolvedWalletName: json['resolvedWalletName'] as String?,
+      resolvedScheduledAt:
+          DateTime.tryParse((json['resolvedScheduledAt'] as String?) ?? '') ?? DateTime.now(),
+    );
+  }
+}
+
 class ParsedVoiceResult {
   final String rawTranscript;
   final VoiceIntent intent;
@@ -443,6 +505,7 @@ class ParsedVoiceResult {
   final FinancialQueryParam? queryParameters;
   final ParsedTransferItem? transfer;
   final ParsedTransactionMutation? mutation;
+  final ParsedReminderDraft? reminder;
   final AiVisualCardData? visualCard;
   final List<String> suggestedFollowups;
 
@@ -454,6 +517,7 @@ class ParsedVoiceResult {
     this.queryParameters,
     this.transfer,
     this.mutation,
+    this.reminder,
     this.visualCard,
     this.suggestedFollowups = const [],
   });
@@ -466,6 +530,7 @@ class ParsedVoiceResult {
     FinancialQueryParam? queryParameters,
     ParsedTransferItem? transfer,
     ParsedTransactionMutation? mutation,
+    ParsedReminderDraft? reminder,
     AiVisualCardData? visualCard,
     List<String>? suggestedFollowups,
   }) {
@@ -477,6 +542,7 @@ class ParsedVoiceResult {
       queryParameters: queryParameters ?? this.queryParameters,
       transfer: transfer ?? this.transfer,
       mutation: mutation ?? this.mutation,
+      reminder: reminder ?? this.reminder,
       visualCard: visualCard ?? this.visualCard,
       suggestedFollowups: suggestedFollowups ?? this.suggestedFollowups,
     );

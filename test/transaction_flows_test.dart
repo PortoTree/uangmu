@@ -33,6 +33,7 @@ import 'package:uangmu/features/market/domain/models/market_asset.dart';
 import 'package:uangmu/features/market/domain/repositories/market_repository.dart';
 import 'package:uangmu/features/market/presentation/bloc/market_bloc.dart';
 import 'package:uangmu/features/notification/presentation/screens/notification_screen.dart';
+import 'package:uangmu/features/reminder/data/services/reminder_storage.dart';
 import 'package:uangmu/features/reminder/presentation/screens/reminder_screen.dart';
 import 'package:uangmu/features/reminder/presentation/screens/reminder_settings_screen.dart';
 import 'package:uangmu/features/settings/presentation/screens/settings_screen.dart';
@@ -1221,6 +1222,121 @@ void main() {
     expect(find.byKey(const ValueKey('notifications_empty_state')), findsNothing);
     expect(find.text('Pengingat: Bayar Kos (Rp 1.200.000)'), findsOneWidget);
     expect(find.text('H-1 Pengingat: Bayar Kos (Rp 1.200.000)'), findsOneWidget);
+
+    await db.close();
+  });
+
+  testWidgets('Smart Reminder UI supports spending limit & low balance, and AI Copilot creates reminders', (tester) async {
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({
+      'byok_enabled': 'true',
+      'gemini_api_key': 'FAKE_KEY',
+    });
+
+    final db = AppDatabase(NativeDatabase.memory());
+    final walletRepo = WalletRepositoryImpl(database: db);
+    final categoryRepo = CategoryRepositoryImpl(database: db);
+    final txRepo = TransactionRepositoryImpl(database: db);
+    final settingsRepo = SettingsRepositoryImpl();
+    await categoryRepo.initDefaultCategories();
+    await walletRepo.createWallet(name: 'BCA', type: 'bank', initialBalance: 500000);
+
+    final voiceBloc = VoiceBloc(
+      recordingService: _FakeAudioService(),
+      geminiVoiceService: _FakeGeminiVoiceService(
+        settingsRepository: settingsRepo,
+        parsingService: VoiceParsingService(),
+        responder: (transcript, ctx) => ParsedVoiceResult(
+          rawTranscript: transcript,
+          intent: VoiceIntent.createReminder,
+          conversationalResponse: 'Oke, aku buatkan batas jajan Rp 500.000/bulan.',
+          reminder: ParsedReminderDraft(
+            reminderType: 'spending_limit',
+            title: 'Batas Jajan Makanan',
+            amount: 500000,
+            frequency: 'monthly',
+            resolvedCategoryId: 'cat_makanan',
+            resolvedCategoryName: 'Makanan & Minuman',
+            resolvedScheduledAt: DateTime(2026, 12, 10, 9, 0),
+          ),
+        ),
+      ),
+      transactionRepository: txRepo,
+    );
+    final walletBloc = WalletBloc(walletRepository: walletRepo)..add(const LoadWalletsEvent());
+    final txBloc = TransactionBloc(
+      transactionRepository: txRepo,
+      categoryRepository: categoryRepo,
+    )..add(const LoadTransactionsEvent());
+
+    // 1. AI Copilot creates & activates spending_limit reminder
+    await tester.pumpWidget(
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<CategoryRepository>.value(value: categoryRepo),
+          RepositoryProvider<TransactionRepository>.value(value: txRepo),
+        ],
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: walletBloc),
+            BlocProvider.value(value: txBloc),
+            BlocProvider.value(value: voiceBloc),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: VoiceAssistantBottomSheet(
+                settingsRepository: settingsRepo,
+                chatStorage: const VoiceChatStorage(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'Ingetin kalau jajan bulan ini lewat 500rb');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ReminderConfirmationCard), findsOneWidget);
+    expect(find.text('Batas Jajan Makanan'), findsOneWidget);
+    await tester.tap(find.text('Aktifkan Pengingat'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pengingat Aktif ✓'), findsOneWidget);
+
+    final saved = await const ReminderStorage().loadReminders();
+    expect(saved.length, 1);
+    expect(saved.first.type, ReminderType.spendingLimit);
+    expect(saved.first.amount, 500000);
+
+    // 2. ReminderScreen shows "Pengingat Keuangan", auto overspending monitor & live rule card
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<CategoryRepository>.value(value: categoryRepo),
+          RepositoryProvider<TransactionRepository>.value(value: txRepo),
+        ],
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: walletBloc),
+            BlocProvider.value(value: txBloc),
+          ],
+          child: MaterialApp(key: UniqueKey(), home: const ReminderScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Pengingat Keuangan'), findsOneWidget);
+    expect(find.text('Batas Jajan Makanan'), findsOneWidget);
+    expect(find.textContaining('Deteksi Boros'), findsOneWidget);
 
     await db.close();
   });

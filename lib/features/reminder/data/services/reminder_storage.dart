@@ -2,6 +2,30 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+enum ReminderType {
+  scheduledBill,
+  spendingLimit,
+  lowBalance;
+
+  String get label {
+    switch (this) {
+      case ReminderType.scheduledBill:
+        return 'Jadwal & Tagihan';
+      case ReminderType.spendingLimit:
+        return 'Batas Pengeluaran';
+      case ReminderType.lowBalance:
+        return 'Saldo Menipis';
+    }
+  }
+
+  static ReminderType fromKey(String? raw) {
+    return ReminderType.values.firstWhere(
+      (t) => t.name == raw,
+      orElse: () => ReminderType.scheduledBill,
+    );
+  }
+}
+
 enum ReminderFrequency {
   daily,
   weekly,
@@ -85,6 +109,9 @@ class ReminderSettings {
   final bool notifyDayBefore; // H-1
   final bool notifyOnDueDay; // Hari H
   final String soundId; // notif_0 .. notif_4
+  final bool autoOverspendingAlert;
+  final int overspendingSpikePercent;
+  final bool autoSavingsMilestone;
 
   const ReminderSettings({
     this.dailyHour = 20,
@@ -98,6 +125,9 @@ class ReminderSettings {
     this.notifyDayBefore = true,
     this.notifyOnDueDay = true,
     this.soundId = 'notif_0',
+    this.autoOverspendingAlert = true,
+    this.overspendingSpikePercent = 50,
+    this.autoSavingsMilestone = true,
   });
 
   TimeOfDay defaultTimeFor(ReminderFrequency freq) {
@@ -141,6 +171,9 @@ class ReminderSettings {
     bool? notifyDayBefore,
     bool? notifyOnDueDay,
     String? soundId,
+    bool? autoOverspendingAlert,
+    int? overspendingSpikePercent,
+    bool? autoSavingsMilestone,
   }) {
     return ReminderSettings(
       dailyHour: dailyHour ?? this.dailyHour,
@@ -154,6 +187,9 @@ class ReminderSettings {
       notifyDayBefore: notifyDayBefore ?? this.notifyDayBefore,
       notifyOnDueDay: notifyOnDueDay ?? this.notifyOnDueDay,
       soundId: soundId ?? this.soundId,
+      autoOverspendingAlert: autoOverspendingAlert ?? this.autoOverspendingAlert,
+      overspendingSpikePercent: overspendingSpikePercent ?? this.overspendingSpikePercent,
+      autoSavingsMilestone: autoSavingsMilestone ?? this.autoSavingsMilestone,
     );
   }
 
@@ -170,6 +206,9 @@ class ReminderSettings {
       'notifyDayBefore': notifyDayBefore,
       'notifyOnDueDay': notifyOnDueDay,
       'soundId': soundId,
+      'autoOverspendingAlert': autoOverspendingAlert,
+      'overspendingSpikePercent': overspendingSpikePercent,
+      'autoSavingsMilestone': autoSavingsMilestone,
     };
   }
 
@@ -186,6 +225,10 @@ class ReminderSettings {
       notifyDayBefore: json['notifyDayBefore'] as bool? ?? true,
       notifyOnDueDay: json['notifyOnDueDay'] as bool? ?? true,
       soundId: (json['soundId'] as String?) ?? 'notif_0',
+      autoOverspendingAlert: json['autoOverspendingAlert'] as bool? ?? true,
+      overspendingSpikePercent:
+          json['overspendingSpikePercent'] is int ? json['overspendingSpikePercent'] as int : 50,
+      autoSavingsMilestone: json['autoSavingsMilestone'] as bool? ?? true,
     );
   }
 }
@@ -197,6 +240,12 @@ class ReminderItem {
   final ReminderFrequency frequency;
   final DateTime scheduledAt;
   final bool isPaid;
+  final ReminderType type;
+  final String? categoryId;
+  final String? categoryName;
+  final String? walletId;
+  final String? walletName;
+  final bool isEnabled;
 
   const ReminderItem({
     required this.id,
@@ -205,9 +254,23 @@ class ReminderItem {
     required this.frequency,
     required this.scheduledAt,
     this.isPaid = false,
+    this.type = ReminderType.scheduledBill,
+    this.categoryId,
+    this.categoryName,
+    this.walletId,
+    this.walletName,
+    this.isEnabled = true,
   });
 
   String get scheduleSummary {
+    if (type == ReminderType.spendingLimit) {
+      final target = categoryName?.isNotEmpty == true ? categoryName! : 'Semua Kategori';
+      return '${frequency.label} • $target';
+    }
+    if (type == ReminderType.lowBalance) {
+      final target = walletName?.isNotEmpty == true ? walletName! : 'Semua Dompet Aktif';
+      return 'Saldo minimum • $target';
+    }
     final d = scheduledAt.day.toString().padLeft(2, '0');
     final m = scheduledAt.month.toString().padLeft(2, '0');
     final y = (scheduledAt.year % 100).toString().padLeft(2, '0');
@@ -222,6 +285,12 @@ class ReminderItem {
     ReminderFrequency? frequency,
     DateTime? scheduledAt,
     bool? isPaid,
+    ReminderType? type,
+    String? categoryId,
+    String? categoryName,
+    String? walletId,
+    String? walletName,
+    bool? isEnabled,
   }) {
     return ReminderItem(
       id: id,
@@ -230,6 +299,12 @@ class ReminderItem {
       frequency: frequency ?? this.frequency,
       scheduledAt: scheduledAt ?? this.scheduledAt,
       isPaid: isPaid ?? this.isPaid,
+      type: type ?? this.type,
+      categoryId: categoryId ?? this.categoryId,
+      categoryName: categoryName ?? this.categoryName,
+      walletId: walletId ?? this.walletId,
+      walletName: walletName ?? this.walletName,
+      isEnabled: isEnabled ?? this.isEnabled,
     );
   }
 
@@ -241,6 +316,12 @@ class ReminderItem {
       'frequency': frequency.name,
       'scheduledAt': scheduledAt.toIso8601String(),
       'isPaid': isPaid,
+      'type': type.name,
+      'categoryId': categoryId,
+      'categoryName': categoryName,
+      'walletId': walletId,
+      'walletName': walletName,
+      'isEnabled': isEnabled,
     };
   }
 
@@ -253,6 +334,12 @@ class ReminderItem {
       frequency: ReminderFrequency.fromKey(json['frequency'] as String?),
       scheduledAt: DateTime.tryParse((json['scheduledAt'] as String?) ?? '') ?? DateTime.now(),
       isPaid: json['isPaid'] as bool? ?? false,
+      type: ReminderType.fromKey(json['type'] as String?),
+      categoryId: json['categoryId'] as String?,
+      categoryName: json['categoryName'] as String?,
+      walletId: json['walletId'] as String?,
+      walletName: json['walletName'] as String?,
+      isEnabled: json['isEnabled'] as bool? ?? true,
     );
   }
 }
@@ -260,6 +347,7 @@ class ReminderItem {
 class ReminderStorage {
   static const String _itemsKey = 'reminders_items_v2';
   static const String _settingsKey = 'reminders_settings_v1';
+  static const String _alertHistoryKey = 'reminders_alert_history_v1';
 
   final SharedPreferences? _prefsOverride;
 
@@ -312,6 +400,24 @@ class ReminderStorage {
     try {
       final prefs = await _getPrefs();
       await prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
+    } catch (_) {}
+  }
+
+  Future<Set<String>> loadAlertHistory() async {
+    try {
+      final prefs = await _getPrefs();
+      return (prefs.getStringList(_alertHistoryKey) ?? const []).toSet();
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> saveAlertHistory(Set<String> keys) async {
+    try {
+      final prefs = await _getPrefs();
+      // Keep the most recent 200 keys so storage stays compact.
+      final trimmed = keys.length > 200 ? keys.toList().sublist(keys.length - 200) : keys.toList();
+      await prefs.setStringList(_alertHistoryKey, trimmed);
     } catch (_) {}
   }
 }

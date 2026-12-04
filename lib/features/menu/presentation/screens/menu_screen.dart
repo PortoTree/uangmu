@@ -156,7 +156,7 @@ class MenuScreen extends StatelessWidget {
               icon: Icons.alarm_rounded,
               iconColor: const Color(0xFFF59E0B),
               title: 'Pengingat',
-              description: 'Pengingat tagihan berkala & catatan tempo',
+              description: 'Jadwal, batas belanja, boros & target tabungan',
               onTap: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const ReminderScreen()),

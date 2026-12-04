@@ -803,6 +803,121 @@ class MutationConfirmationCard extends StatelessWidget {
   }
 }
 
+class ReminderConfirmationCard extends StatelessWidget {
+  final ParsedReminderDraft reminder;
+  final bool isSaved;
+  final bool isCancelled;
+  final VoidCallback onConfirm;
+  final VoidCallback onCancel;
+
+  const ReminderConfirmationCard({
+    super.key,
+    required this.reminder,
+    required this.isSaved,
+    required this.isCancelled,
+    required this.onConfirm,
+    required this.onCancel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final String typeLabel = switch (reminder.reminderType) {
+      'spending_limit' => 'Batas Pengeluaran',
+      'low_balance' => 'Saldo Menipis',
+      _ => 'Jadwal & Tagihan',
+    };
+    final String freqLabel = switch (reminder.frequency) {
+      'daily' => 'Harian',
+      'weekly' => 'Mingguan',
+      _ => 'Bulanan',
+    };
+    final String targetHint = reminder.resolvedCategoryName ??
+        reminder.categoryHint ??
+        reminder.resolvedWalletName ??
+        reminder.walletHint ??
+        '';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.alarm_add_rounded, size: 16, color: Color(0xFFD97706)),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  typeLabel,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFFD97706),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            reminder.title,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.black87),
+          ),
+          if (reminder.amount > 0) ...[
+            const SizedBox(height: 2),
+            Text(
+              'Nominal: ${CurrencyFormatter.format(reminder.amount)}',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: AppColors.primaryDark,
+              ),
+            ),
+          ],
+          const SizedBox(height: 2),
+          Text(
+            reminder.reminderType == 'low_balance'
+                ? (targetHint.isNotEmpty ? 'Dompet: $targetHint' : 'Semua Dompet Aktif')
+                : 'Periode: $freqLabel${targetHint.isNotEmpty ? " • $targetHint" : ""}',
+            style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+          ),
+          const SizedBox(height: 10),
+          if (isSaved)
+            const _StatusBadge(
+              label: 'Pengingat Aktif ✓',
+              bgColor: Color(0xFFECFDF5),
+              borderColor: Color(0xFFA7F3D0),
+              textColor: Color(0xFF047857),
+              icon: Icons.verified_rounded,
+            )
+          else if (isCancelled)
+            _StatusBadge(
+              label: 'Pengingat Dibatalkan',
+              bgColor: Colors.grey.shade100,
+              borderColor: Colors.grey.shade300,
+              textColor: Colors.grey.shade700,
+              icon: Icons.close_rounded,
+            )
+          else
+            _ConfirmCancelButtons(
+              confirmLabel: 'Aktifkan Pengingat',
+              confirmIcon: Icons.alarm_on_rounded,
+              confirmColor: const Color(0xFF10B981),
+              onConfirm: onConfirm,
+              onCancel: onCancel,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ConfirmCancelButtons extends StatelessWidget {
   final String confirmLabel;
   final IconData confirmIcon;

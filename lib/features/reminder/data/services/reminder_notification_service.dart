@@ -2,6 +2,9 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../notification/data/services/app_notification_storage.dart';
+import '../../../transaction/domain/models/transaction_model.dart';
+import '../../../wallet/domain/models/wallet_model.dart';
+import '../../domain/services/smart_reminder_evaluator.dart';
 import 'reminder_storage.dart';
 
 class ReminderNotificationService {
@@ -9,14 +12,23 @@ class ReminderNotificationService {
 
   final ReminderStorage reminderStorage;
   final AppNotificationStorage notificationStorage;
+  final SmartReminderEvaluator evaluator;
 
   const ReminderNotificationService({
     this.reminderStorage = const ReminderStorage(),
     this.notificationStorage = const AppNotificationStorage(),
+    this.evaluator = const SmartReminderEvaluator(),
   });
 
   int _stableIntId(String key) {
     return key.hashCode & 0x7fffffff;
+  }
+
+  Future<void> initializeOnAppStart() async {
+    try {
+      await _channel.invokeMethod<bool>('ensureChannels');
+    } catch (_) {}
+    await requestPermission();
   }
 
   Future<void> requestPermission() async {
@@ -47,7 +59,10 @@ class ReminderNotificationService {
   }
 
   Future<void> scheduleReminder(ReminderItem item, ReminderSettings settings) async {
-    if (item.isPaid) {
+    if (item.type != ReminderType.scheduledBill) {
+      return;
+    }
+    if (item.isPaid || !item.isEnabled) {
       await cancelReminder(item.id);
       return;
     }
@@ -126,11 +141,56 @@ class ReminderNotificationService {
     final reminders = await reminderStorage.loadReminders();
     final settings = await reminderStorage.loadSettings();
     for (final item in reminders) {
-      if (item.isPaid) {
+      if (item.type != ReminderType.scheduledBill) continue;
+      if (item.isPaid || !item.isEnabled) {
         await cancelReminder(item.id);
       } else {
         await scheduleReminder(item, settings);
       }
     }
+  }
+
+  Future<SmartEvaluationResult> evaluateAndNotify({
+    required List<WalletModel> wallets,
+    required List<TransactionModel> transactions,
+    DateTime? referenceDate,
+  }) async {
+    final reminders = await reminderStorage.loadReminders();
+    final settings = await reminderStorage.loadSettings();
+    final triggeredKeys = await reminderStorage.loadAlertHistory();
+
+    final result = evaluator.evaluate(
+      reminders: reminders,
+      settings: settings,
+      wallets: wallets,
+      transactions: transactions,
+      triggeredKeys: triggeredKeys,
+      referenceDate: referenceDate,
+    );
+
+    if (result.alerts.isNotEmpty) {
+      await reminderStorage.saveAlertHistory(result.updatedTriggeredKeys);
+      for (final alert in result.alerts) {
+        await notificationStorage.upsertNotification(
+          AppNotificationItem(
+            id: alert.cooldownKey,
+            reminderId: alert.reminderId,
+            title: alert.title,
+            message: alert.body,
+            createdAt: alert.triggeredAt,
+          ),
+        );
+        try {
+          await _channel.invokeMethod('showImmediateNotification', {
+            'id': _stableIntId(alert.cooldownKey),
+            'title': alert.title,
+            'body': alert.body,
+            'soundId': settings.soundId,
+          });
+        } catch (_) {}
+      }
+    }
+
+    return result;
   }
 }

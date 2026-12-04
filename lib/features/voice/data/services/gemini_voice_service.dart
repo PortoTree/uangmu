@@ -176,6 +176,7 @@ Aturan Wajib:
    - "delete_transaction": user meminta hapus/batalkan transaksi sebelumnya (mis. "hapus transaksi kopi barusan").
    - "financial_query": user bertanya data keuangan (saldo, total pengeluaran, cashflow, kategori boros, progres tabungan, riwayat tertentu).
    - "financial_advice": user meminta saran, evaluasi kebiasaan belanja, atau simulasi kemampuan beli (mis. "kalau beli sepatu 600rb akhir bulan aman gak?").
+   - "create_reminder": user meminta dibuatkan pengingat jadwal/tagihan, batas pengeluaran (budget limit), atau peringatan saldo minimum dompet (mis. "ingetin kalau jajan bulan ini lewat 500rb", "ingetin bayar kos 1.2jt tiap bulan", "kabari kalau saldo BCA di bawah 200rb").
 5. Selalu kembalikan JSON murni valid TANPA teks markdown di luar JSON.
 
 Format Output JSON per Intent:
@@ -263,6 +264,23 @@ Format Output JSON per Intent:
   "conversational_response": "<analisis berbasis angka snapshot + saran konkret sesuai persona>",
   "visual_card": <opsional kartu pendukung cashflow_summary/savings_progress/balance_summary atau null>,
   "suggested_followups": ["<pertanyaan lanjutan 1>", "<pertanyaan lanjutan 2>"]
+}
+
+6) "create_reminder":
+{
+  "raw_transcript": "<ucapan asli>",
+  "intent": "create_reminder",
+  "reminder": {
+    "reminder_type": "scheduled_bill" | "spending_limit" | "low_balance",
+    "title": "<nama pengingat ringkas>",
+    "amount": <number>,
+    "frequency": "daily" | "weekly" | "monthly",
+    "category_hint": "<nama kategori pengeluaran atau null>",
+    "wallet_hint": "<nama dompet atau null>",
+    "relative_date": "today" | "tomorrow" | "in 2 days",
+    "time": "09:00"
+  },
+  "conversational_response": "<konfirmasi singkat sesuai persona>"
 }
 ''';
   }
