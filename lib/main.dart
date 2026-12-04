@@ -25,6 +25,7 @@ import 'features/voice/data/services/audio_recording_service.dart';
 import 'features/voice/presentation/bloc/voice_bloc.dart';
 import 'core/theme/app_colors.dart';
 import 'features/navigation/presentation/main_nav_screen.dart';
+import 'features/voice/presentation/widgets/widget_voice_overlay_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -92,6 +93,7 @@ class UangMuApp extends StatelessWidget {
         RepositoryProvider<CategoryRepository>.value(value: categoryRepository),
         RepositoryProvider<TransactionRepository>.value(value: transactionRepository),
         RepositoryProvider<GeminiVoiceService>.value(value: geminiVoiceService),
+        RepositoryProvider<AudioRecordingService>.value(value: audioRecordingService),
         RepositoryProvider<MarketRepository>.value(value: activeMarketRepo),
       ],
       child: MultiBlocProvider(
@@ -142,7 +144,15 @@ class UangMuApp extends StatelessWidget {
               surfaceTintColor: Colors.transparent,
             ),
           ),
-          home: MainNavigationScreen(settingsRepository: settingsRepository),
+          color: WidgetsBinding.instance.platformDispatcher.defaultRouteName == '/widget-voice'
+              ? Colors.transparent
+              : null,
+          routes: {
+            '/widget-voice': (_) => const WidgetVoiceOverlayScreen(),
+          },
+          home: WidgetsBinding.instance.platformDispatcher.defaultRouteName == '/widget-voice'
+              ? const WidgetVoiceOverlayScreen()
+              : MainNavigationScreen(settingsRepository: settingsRepository),
         ),
       ),
     );

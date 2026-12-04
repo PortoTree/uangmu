@@ -48,7 +48,7 @@ class UangMuQuickWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_quick_chat)
             views.setTextViewText(R.id.widget_last_message, preview)
 
-            val launchIntent = Intent(context, MainActivity::class.java).apply {
+            val launchIntent = Intent(context, WidgetVoiceOverlayActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra("widget_action", "voice")
             }
