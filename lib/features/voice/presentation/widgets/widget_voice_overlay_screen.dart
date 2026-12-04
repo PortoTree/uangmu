@@ -127,14 +127,18 @@ class _WidgetVoiceOverlayScreenState extends State<WidgetVoiceOverlayScreen>
 
     if (!mounted) return;
     context.read<TransactionBloc>().add(const LoadTransactionsEvent());
-    context.read<WalletBloc>().add(const LoadWalletsEvent());
+    final walletBloc = context.read<WalletBloc>();
+    walletBloc.add(const LoadWalletsEvent());
+    final updatedState = await walletBloc.stream
+        .first
+        .timeout(const Duration(seconds: 2), onTimeout: () => walletBloc.state);
 
-    final updatedWallets = context.read<WalletBloc>().state.wallets;
+    final updatedWallets = updatedState.wallets;
     if (updatedWallets.isNotEmpty) {
       final balance = updatedWallets.first.balance;
       final formatted =
           'Rp. ${balance.toInt().toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.')}';
-      _widgetChannel
+      await _widgetChannel
           .invokeMethod<void>('updateWidgetBalance', {'balance': formatted})
           .catchError((_) {});
     }
