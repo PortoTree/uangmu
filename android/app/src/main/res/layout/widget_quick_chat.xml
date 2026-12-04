@@ -5,82 +5,120 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_card"
     android:gravity="center_vertical"
-    android:orientation="vertical"
+    android:orientation="horizontal"
     android:paddingHorizontal="12dp"
     android:paddingVertical="8dp">
 
-    <!-- Row 1: [Logo] Asisten UangMu [Icon Mic] -->
+    <!-- Left Column: Header + Divider + Balance -->
     <LinearLayout
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_weight="1"
+        android:orientation="vertical">
 
-        <ImageView
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:contentDescription="+UangMu"
-            android:src="@mipmap/ic_launcher" />
-
-        <TextView
-            android:layout_width="0dp"
+        <!-- Top Row: [Logo] + [Asisten UangMu / Ketuk untuk perintah] -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_marginEnd="8dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif-medium"
-            android:maxLines="1"
-            android:text="Asisten UangMu"
-            android:textColor="#FF475569"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <FrameLayout
-            android:id="@+id/widget_voice_button"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="@drawable/widget_mic_pill"
-            android:contentDescription="Mulai Bicara">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:layout_gravity="center"
-                android:contentDescription="Mic"
-                android:src="@drawable/ic_widget_mic" />
-        </FrameLayout>
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:contentDescription="+UangMu"
+                android:src="@mipmap/ic_launcher" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="Asisten UangMu"
+                    android:textColor="#FF0F172A"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="Ketuk untuk perintah"
+                    android:textColor="#FF334155"
+                    android:textSize="11.5sp"
+                    android:textStyle="italic" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Thin Divider -->
+        <ImageView
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="5dp"
+            android:layout_marginBottom="5dp"
+            android:background="#FFCBD5E1"
+            android:contentDescription="@null" />
+
+        <!-- Bottom Row: Rp 1.500.000 [Eye] -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_balance_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:letterSpacing="-0.02"
+                android:maxLines="1"
+                android:text="Rp 0"
+                android:textColor="#FF0F172A"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/widget_eye_button"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:layout_marginStart="8dp"
+                android:contentDescription="Tampilkan atau sembunyikan saldo"
+                android:padding="2dp"
+                android:src="@drawable/ic_widget_eye_on" />
+        </LinearLayout>
     </LinearLayout>
 
-    <!-- Row 2: Rp. 1.500.000 [Icon Mata Show/Hide] -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/widget_balance_text"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif-medium"
-            android:letterSpacing="-0.02"
-            android:maxLines="1"
-            android:text="Rp. 0"
-            android:textColor="#FF0F172A"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+    <!-- Right: Large Gradient Mic Button -->
+    <FrameLayout
+        android:id="@+id/widget_voice_button"
+        android:layout_width="60dp"
+        android:layout_height="60dp"
+        android:layout_marginStart="10dp"
+        android:background="@drawable/widget_mic_pill"
+        android:contentDescription="Mulai Bicara">
 
         <ImageView
-            android:id="@+id/widget_eye_button"
             android:layout_width="30dp"
             android:layout_height="30dp"
-            android:layout_marginStart="6dp"
-            android:contentDescription="Tampilkan atau sembunyikan saldo"
-            android:padding="4dp"
-            android:src="@drawable/ic_widget_eye_on" />
-    </LinearLayout>
+            android:layout_gravity="center"
+            android:contentDescription="Mic"
+            android:src="@drawable/ic_widget_mic" />
+    </FrameLayout>
 
 </LinearLayout>
