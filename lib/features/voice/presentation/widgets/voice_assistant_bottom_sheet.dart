@@ -55,6 +55,11 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   bool _isShortcutExpanded = false;
   bool _isDraggingShortcut = false;
   double? _shortcutDragHeight;
+  bool _isFullscreen = false;
+  bool _isDraggingSheet = false;
+  double _sheetDragOffset = 0.0;
+  bool _suppressDraftListener = false;
+  bool _userEditedDraftBeforeLoad = false;
 
   bool _isCheckingApiKey = true;
   bool _isByokEnabled = true;
@@ -73,9 +78,16 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   @override
   void initState() {
     super.initState();
+    _textController.addListener(_onDraftTextChanged);
     _resetStaleBlocState();
     _loadAllCategories();
     _initializeChatData();
+  }
+
+  void _onDraftTextChanged() {
+    if (_suppressDraftListener) return;
+    _userEditedDraftBeforeLoad = true;
+    _storage.saveDraft(_textController.text);
   }
 
   void _resetStaleBlocState() {
@@ -134,7 +146,21 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
 
     final loadedMessages = await _storage.loadMessages();
     final loadedShortcuts = await _storage.loadShortcuts();
+    final loadedDraft = await _storage.loadDraft();
     if (!mounted) return;
+
+    final isProcessingInBg = context.read<VoiceBloc>().state is VoiceProcessing;
+
+    if (!_userEditedDraftBeforeLoad &&
+        _textController.text.isEmpty &&
+        loadedDraft.isNotEmpty) {
+      _suppressDraftListener = true;
+      _textController.value = TextEditingValue(
+        text: loadedDraft,
+        selection: TextSelection.collapsed(offset: loadedDraft.length),
+      );
+      _suppressDraftListener = false;
+    }
 
     setState(() {
       _shortcuts = loadedShortcuts;
@@ -143,9 +169,22 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
           ..clear()
           ..addAll(loadedMessages);
       }
+      if (isProcessingInBg) {
+        _awaitingAiResponse = true;
+        if (!_messages.any((m) => m.isTyping)) {
+          _messages.add(
+            VoiceChatMessage(
+              id: _nextId(),
+              role: VoiceChatRole.ai,
+              text: '',
+              isTyping: true,
+            ),
+          );
+        }
+      }
     });
 
-    if (_hasUserHistory) {
+    if (_hasUserHistory || isProcessingInBg) {
       _scrollToBottom();
     }
   }
@@ -162,6 +201,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   @override
   void dispose() {
     _recordTimer?.cancel();
+    _textController.removeListener(_onDraftTextChanged);
     _textController.dispose();
     _textFocusNode.dispose();
     _scrollController.dispose();
@@ -338,7 +378,10 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
       _shortcutDragHeight = null;
     });
     if (overrideText == null) {
+      _suppressDraftListener = true;
       _textController.clear();
+      _suppressDraftListener = false;
+      await _storage.clearDraft();
     }
     _persistMessages();
     _scrollToBottom();
@@ -485,75 +528,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
           }
         }
 
-        switch (result.intent) {
-          case VoiceIntent.financialQuery:
-          case VoiceIntent.financialAdvice:
-            _messages.add(
-              VoiceChatMessage(
-                id: _nextId(),
-                role: VoiceChatRole.ai,
-                intent: result.intent,
-                text: result.conversationalResponse ??
-                    'Tidak ada data keuangan yang ditemukan untuk pertanyaan tersebut.',
-                visualCard: result.visualCard,
-                suggestedFollowups: result.suggestedFollowups,
-              ),
-            );
-            break;
-
-          case VoiceIntent.transferWallet:
-            _messages.add(
-              VoiceChatMessage(
-                id: _nextId(),
-                role: VoiceChatRole.ai,
-                intent: VoiceIntent.transferWallet,
-                text: result.conversationalResponse ??
-                    'Berikut konfirmasi Swap/Pindah saldo antar dompet:',
-                transfer: result.transfer,
-                suggestedFollowups: result.suggestedFollowups,
-              ),
-            );
-            break;
-
-          case VoiceIntent.editTransaction:
-          case VoiceIntent.deleteTransaction:
-            _messages.add(
-              VoiceChatMessage(
-                id: _nextId(),
-                role: VoiceChatRole.ai,
-                intent: result.intent,
-                text: result.conversationalResponse ??
-                    (result.intent == VoiceIntent.deleteTransaction
-                        ? 'Pastikan transaksi di bawah ini benar sebelum dihapus:'
-                        : 'Periksa perubahan transaksi berikut sebelum diterapkan:'),
-                mutation: result.mutation,
-                suggestedFollowups: result.suggestedFollowups,
-              ),
-            );
-            break;
-
-          case VoiceIntent.recordTransaction:
-          case VoiceIntent.unknown:
-            final items = List<ParsedTransactionItem>.from(result.transactions);
-            final summaryText = (result.conversationalResponse != null &&
-                    result.conversationalResponse!.trim().isNotEmpty)
-                ? result.conversationalResponse!
-                : (items.isEmpty
-                    ? 'Belum ada transaksi yang terdeteksi. Coba sebutkan nominal dan keterangannya, ya!'
-                    : 'Aku mendeteksi ${items.length} transaksi. Ketuk item jika ingin mengubah detailnya:');
-            _messages.add(
-              VoiceChatMessage(
-                id: _nextId(),
-                role: VoiceChatRole.ai,
-                intent: items.isNotEmpty ? VoiceIntent.recordTransaction : result.intent,
-                text: summaryText,
-                transactions: items,
-                visualCard: result.visualCard,
-                suggestedFollowups: result.suggestedFollowups,
-              ),
-            );
-            break;
-        }
+        _messages.add(VoiceChatMessage.fromParsedVoiceResult(result, id: _nextId()));
       });
       _persistMessages();
       _scrollToBottom();
@@ -1019,12 +994,79 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     _persistMessages();
   }
 
+  void _onSheetVerticalDragStart(DragStartDetails details) {
+    setState(() {
+      _isDraggingSheet = true;
+      _sheetDragOffset = 0.0;
+    });
+  }
+
+  void _onSheetVerticalDragUpdate(DragUpdateDetails details) {
+    setState(() {
+      _sheetDragOffset = (_sheetDragOffset + details.delta.dy).clamp(
+        _isFullscreen ? 0.0 : -220.0,
+        280.0,
+      );
+    });
+  }
+
+  void _onSheetVerticalDragEnd(DragEndDetails details) {
+    final velocityY = details.velocity.pixelsPerSecond.dy;
+    if (_isFullscreen) {
+      final shouldExitFullscreen = _sheetDragOffset > 55 || velocityY > 320;
+      setState(() {
+        _isDraggingSheet = false;
+        _sheetDragOffset = 0.0;
+        if (shouldExitFullscreen) {
+          _isFullscreen = false;
+        }
+      });
+      return;
+    }
+
+    if (_sheetDragOffset < -45 || velocityY < -320) {
+      setState(() {
+        _isDraggingSheet = false;
+        _sheetDragOffset = 0.0;
+        _isFullscreen = true;
+      });
+      return;
+    }
+
+    if (_sheetDragOffset > 90 || velocityY > 420) {
+      setState(() {
+        _isDraggingSheet = false;
+        _sheetDragOffset = 0.0;
+      });
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+      return;
+    }
+
+    setState(() {
+      _isDraggingSheet = false;
+      _sheetDragOffset = 0.0;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
+    final keyboardOpen = media.viewInsets.bottom > 0;
     final availableHeight =
         (media.size.height - media.viewInsets.bottom).clamp(180.0, media.size.height);
-    final chatSheetHeight = (media.size.height * 0.85).clamp(180.0, availableHeight * 0.94);
+    final normalHeight = (media.size.height * 0.85).clamp(180.0, availableHeight * 0.94);
+    final fullscreenHeight = availableHeight;
+    final interactiveHeight = _isFullscreen
+        ? (fullscreenHeight - _sheetDragOffset.clamp(0.0, fullscreenHeight - normalHeight))
+            .clamp(normalHeight, fullscreenHeight)
+        : (normalHeight + (-_sheetDragOffset).clamp(0.0, fullscreenHeight - normalHeight))
+            .clamp(normalHeight, fullscreenHeight);
+    final dismissTranslateY = (!_isFullscreen && _sheetDragOffset > 0) ? _sheetDragOffset : 0.0;
+    final effectiveTopRadius = (_isFullscreen && _sheetDragOffset <= 12) ? 0.0 : 28.0;
+    final effectiveTopPadding =
+        _isFullscreen && !keyboardOpen ? (media.padding.top + 8.0) : 14.0;
 
     if (_isCheckingApiKey || !_isApiKeyReady) {
       return ConstrainedBox(
@@ -1051,12 +1093,15 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
       );
     }
 
-    return SizedBox(
-      height: chatSheetHeight,
-      child: Container(
-        decoration: const BoxDecoration(
+    return Transform.translate(
+      offset: Offset(0, dismissTranslateY),
+      child: AnimatedContainer(
+        duration: _isDraggingSheet ? Duration.zero : const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+        height: interactiveHeight,
+        decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(effectiveTopRadius)),
         ),
         child: BlocConsumer<VoiceBloc, VoiceState>(
           listener: _handleVoiceStateChange,
@@ -1065,15 +1110,22 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
 
             return Column(
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 12, 10),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildDragHandle(),
-                      const SizedBox(height: 12),
-                      _buildHeader(showClearButton: _hasUserHistory),
-                    ],
+                GestureDetector(
+                  key: const ValueKey('voice_header_drag_area'),
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragStart: _onSheetVerticalDragStart,
+                  onVerticalDragUpdate: _onSheetVerticalDragUpdate,
+                  onVerticalDragEnd: _onSheetVerticalDragEnd,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(20, effectiveTopPadding, 12, 10),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _buildDragHandle(),
+                        const SizedBox(height: 12),
+                        _buildHeader(showClearButton: _hasUserHistory),
+                      ],
+                    ),
                   ),
                 ),
                 Divider(height: 1, color: Colors.grey.shade200),
@@ -1263,9 +1315,18 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
             tooltip: 'Reset Chat',
           ),
         IconButton(
-          onPressed: _openApiKeySettings,
-          icon: const Icon(Icons.settings_outlined, color: Colors.grey),
-          tooltip: 'Pengaturan Kunci AI',
+          key: const ValueKey('voice_fullscreen_toggle_button'),
+          onPressed: () {
+            setState(() {
+              _isFullscreen = !_isFullscreen;
+              _sheetDragOffset = 0.0;
+            });
+          },
+          icon: Icon(
+            _isFullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+            color: Colors.grey.shade700,
+          ),
+          tooltip: _isFullscreen ? 'Keluar Fullscreen' : 'Layar Penuh',
         ),
       ],
     );
@@ -1655,19 +1716,30 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 26,
-            height: 26,
+            width: 28,
+            height: 28,
             margin: const EdgeInsets.only(top: 2, right: 8),
             decoration: BoxDecoration(
-              color: isError ? Colors.red.shade50 : const Color(0xFF10B981),
+              color: isError ? Colors.red.shade50 : const Color(0xFFE0F2FE),
               shape: BoxShape.circle,
-              border: isError ? Border.all(color: Colors.red.shade200) : null,
+              border: Border.all(
+                color: isError ? Colors.red.shade200 : const Color(0xFFBAE6FD),
+              ),
             ),
-            child: Icon(
-              isError ? Icons.error_outline_rounded : Icons.auto_awesome_rounded,
-              size: 14,
-              color: isError ? Colors.red : Colors.white,
-            ),
+            child: isError
+                ? const Icon(
+                    Icons.error_outline_rounded,
+                    size: 15,
+                    color: Colors.red,
+                  )
+                : ClipOval(
+                    child: Image.asset(
+                      'assets/images/asisten-room.png',
+                      width: 28,
+                      height: 28,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
           ),
           Flexible(
             child: Container(
@@ -1928,14 +2000,28 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
             spacing: 6,
             runSpacing: 6,
             children: msg.suggestedFollowups.map((followup) {
-              return ActionChip(
-                onPressed: _awaitingAiResponse ? null : () => _sendTextPrompt(followup),
-                backgroundColor: Colors.white,
-                side: BorderSide(color: Colors.grey.shade300),
-                visualDensity: VisualDensity.compact,
-                label: Text(
-                  followup,
-                  style: const TextStyle(fontSize: 11.5, color: Colors.black87),
+              return Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                child: InkWell(
+                  onTap: _awaitingAiResponse ? null : () => _sendTextPrompt(followup),
+                  borderRadius: BorderRadius.circular(18),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: Colors.grey.shade300),
+                    ),
+                    child: Text(
+                      followup,
+                      softWrap: true,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Colors.black87,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
                 ),
               );
             }).toList(),

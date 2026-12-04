@@ -36,6 +36,66 @@ class VoiceChatMessage {
     this.isCancelled = false,
   });
 
+  factory VoiceChatMessage.fromParsedVoiceResult(
+    ParsedVoiceResult result, {
+    required String id,
+  }) {
+    switch (result.intent) {
+      case VoiceIntent.financialQuery:
+      case VoiceIntent.financialAdvice:
+        return VoiceChatMessage(
+          id: id,
+          role: VoiceChatRole.ai,
+          intent: result.intent,
+          text: result.conversationalResponse ??
+              'Tidak ada data keuangan yang ditemukan untuk pertanyaan tersebut.',
+          visualCard: result.visualCard,
+          suggestedFollowups: result.suggestedFollowups,
+        );
+      case VoiceIntent.transferWallet:
+        return VoiceChatMessage(
+          id: id,
+          role: VoiceChatRole.ai,
+          intent: VoiceIntent.transferWallet,
+          text: result.conversationalResponse ??
+              'Berikut konfirmasi Swap/Pindah saldo antar dompet:',
+          transfer: result.transfer,
+          suggestedFollowups: result.suggestedFollowups,
+        );
+      case VoiceIntent.editTransaction:
+      case VoiceIntent.deleteTransaction:
+        return VoiceChatMessage(
+          id: id,
+          role: VoiceChatRole.ai,
+          intent: result.intent,
+          text: result.conversationalResponse ??
+              (result.intent == VoiceIntent.deleteTransaction
+                  ? 'Pastikan transaksi di bawah ini benar sebelum dihapus:'
+                  : 'Periksa perubahan transaksi berikut sebelum diterapkan:'),
+          mutation: result.mutation,
+          suggestedFollowups: result.suggestedFollowups,
+        );
+      case VoiceIntent.recordTransaction:
+      case VoiceIntent.unknown:
+        final items = List<ParsedTransactionItem>.from(result.transactions);
+        final summaryText = (result.conversationalResponse != null &&
+                result.conversationalResponse!.trim().isNotEmpty)
+            ? result.conversationalResponse!
+            : (items.isEmpty
+                ? 'Belum ada transaksi yang terdeteksi. Coba sebutkan nominal dan keterangannya, ya!'
+                : 'Aku mendeteksi ${items.length} transaksi. Ketuk item jika ingin mengubah detailnya:');
+        return VoiceChatMessage(
+          id: id,
+          role: VoiceChatRole.ai,
+          intent: items.isNotEmpty ? VoiceIntent.recordTransaction : result.intent,
+          text: summaryText,
+          transactions: items,
+          visualCard: result.visualCard,
+          suggestedFollowups: result.suggestedFollowups,
+        );
+    }
+  }
+
   VoiceChatMessage copyWith({
     String? text,
     bool? isVoice,

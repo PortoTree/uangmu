@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +13,11 @@ import 'package:uangmu/features/dashboard/presentation/screens/dashboard_screen.
 import 'package:uangmu/features/notification/presentation/screens/notification_screen.dart';
 import 'package:uangmu/features/settings/domain/repositories/settings_repository.dart';
 import 'package:uangmu/features/transaction/presentation/widgets/add_transaction_bottom_sheet.dart';
+import 'package:uangmu/features/voice/data/services/voice_chat_storage.dart';
+import 'package:uangmu/features/voice/domain/models/voice_chat_message.dart';
+import 'package:uangmu/features/voice/presentation/bloc/voice_bloc.dart';
+import 'package:uangmu/features/voice/presentation/bloc/voice_event.dart';
+import 'package:uangmu/features/voice/presentation/bloc/voice_state.dart';
 import 'package:uangmu/features/voice/presentation/widgets/voice_assistant_bottom_sheet.dart';
 import 'package:uangmu/features/wallet/presentation/bloc/wallet_bloc.dart';
 import 'package:uangmu/features/wallet/presentation/bloc/wallet_state.dart';
@@ -31,9 +37,13 @@ class MainNavigationScreen extends StatefulWidget {
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   final ScrollController _dashboardScrollController = ScrollController();
   final ValueNotifier<double> _homeHeaderProgress = ValueNotifier<double>(0.0);
+  final VoiceChatStorage _voiceChatStorage = const VoiceChatStorage();
   int _currentIndex = 0;
   bool _isBalanceHidden = false;
   Offset? _assistantOffset;
+  bool _isVoiceSheetOpen = false;
+  OverlayEntry? _aiToastEntry;
+  Timer? _aiToastTimer;
 
   @override
   void initState() {
@@ -44,6 +54,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   void dispose() {
+    _aiToastTimer?.cancel();
+    _aiToastEntry?.remove();
+    _aiToastEntry = null;
     _dashboardScrollController.removeListener(_onDashboardScroll);
     _dashboardScrollController.dispose();
     _homeHeaderProgress.dispose();
@@ -102,20 +115,115 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     );
   }
 
-  void _openVoiceAssistant({String mode = 'voice'}) {
+  void _dismissAiToast() {
+    _aiToastTimer?.cancel();
+    _aiToastTimer = null;
+    _aiToastEntry?.remove();
+    _aiToastEntry = null;
+  }
+
+  void _showAiResultToast({
+    required String title,
+    required String message,
+    bool isError = false,
+  }) {
+    if (!mounted) return;
+    _dismissAiToast();
+
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+
+    late OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (overlayCtx) {
+        final topInset = MediaQuery.of(overlayCtx).padding.top;
+        return Positioned(
+          top: topInset + 10,
+          left: 14,
+          right: 14,
+          child: _AiTopToastBanner(
+            key: const ValueKey('ai_background_result_toast'),
+            title: title,
+            message: message,
+            isError: isError,
+            onDismiss: _dismissAiToast,
+            onTap: () {
+              _dismissAiToast();
+              _openVoiceAssistant(mode: 'text');
+            },
+          ),
+        );
+      },
+    );
+
+    _aiToastEntry = entry;
+    overlay.insert(entry);
+    _aiToastTimer = Timer(const Duration(seconds: 4), _dismissAiToast);
+  }
+
+  Future<void> _handleBackgroundVoiceState(BuildContext context, VoiceState state) async {
+    if (_isVoiceSheetOpen) return;
+
+    if (state is VoiceSuccess) {
+      final voiceBloc = context.read<VoiceBloc>();
+      final aiMsg = VoiceChatMessage.fromParsedVoiceResult(
+        state.result,
+        id: 'msg_${DateTime.now().microsecondsSinceEpoch}',
+      );
+      await _voiceChatStorage.appendBackgroundAiMessage(
+        aiMessage: aiMsg,
+        resolvedVoiceTranscript: state.result.rawTranscript,
+      );
+      voiceBloc.add(const ResetVoiceEvent());
+      if (!mounted || _isVoiceSheetOpen) return;
+      _showAiResultToast(
+        title: 'Asisten AI siap',
+        message: aiMsg.text,
+      );
+    } else if (state is VoiceError) {
+      final voiceBloc = context.read<VoiceBloc>();
+      final errMsg = VoiceChatMessage(
+        id: 'msg_${DateTime.now().microsecondsSinceEpoch}',
+        role: VoiceChatRole.error,
+        text: state.message,
+        isKeyMissing: state.isKeyMissing,
+      );
+      await _voiceChatStorage.appendBackgroundAiMessage(aiMessage: errMsg);
+      voiceBloc.add(const ResetVoiceEvent());
+      if (!mounted || _isVoiceSheetOpen) return;
+      _showAiResultToast(
+        title: 'Gagal memproses AI',
+        message: state.message,
+        isError: true,
+      );
+    }
+  }
+
+  Future<void> _openVoiceAssistant({String mode = 'voice'}) async {
     HapticFeedback.lightImpact();
-    SmoothModal.showSmoothBottomSheet(
+    _dismissAiToast();
+    if (mounted) {
+      setState(() => _isVoiceSheetOpen = true);
+    } else {
+      _isVoiceSheetOpen = true;
+    }
+
+    await SmoothModal.showSmoothBottomSheet(
       context: context,
       isScrollControlled: true,
+      enableDrag: false,
       backgroundColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
       builder: (_) => VoiceAssistantBottomSheet(
         settingsRepository: widget.settingsRepository,
         initialMode: mode,
       ),
     );
+
+    if (mounted) {
+      setState(() => _isVoiceSheetOpen = false);
+    } else {
+      _isVoiceSheetOpen = false;
+    }
   }
 
   Widget _buildNavItem({
@@ -386,18 +494,20 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       ),
     ];
 
-    return ValueListenableBuilder<double>(
-      valueListenable: _homeHeaderProgress,
-      builder: (context, progress, child) {
-        final bool useLightStatusBar = isHome && progress < 0.85;
-        return AnnotatedRegion<SystemUiOverlayStyle>(
-          value: useLightStatusBar
-              ? SystemUiOverlayStyle.light
-              : SystemUiOverlayStyle.dark,
-          child: child!,
-        );
-      },
-      child: Scaffold(
+    return BlocListener<VoiceBloc, VoiceState>(
+      listener: _handleBackgroundVoiceState,
+      child: ValueListenableBuilder<double>(
+        valueListenable: _homeHeaderProgress,
+        builder: (context, progress, child) {
+          final bool useLightStatusBar = isHome && progress < 0.85;
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: useLightStatusBar
+                ? SystemUiOverlayStyle.light
+                : SystemUiOverlayStyle.dark,
+            child: child!,
+          );
+        },
+        child: Scaffold(
         backgroundColor: AppColors.background,
         appBar: isHome ? null : _buildPersistentHeader(context),
         body: LayoutBuilder(
@@ -496,6 +606,137 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           );
         },
       ),
+      ),
+      ),
+    );
+  }
+}
+
+class _AiTopToastBanner extends StatelessWidget {
+  final String title;
+  final String message;
+  final bool isError;
+  final VoidCallback onTap;
+  final VoidCallback onDismiss;
+
+  const _AiTopToastBanner({
+    super.key,
+    required this.title,
+    required this.message,
+    required this.isError,
+    required this.onTap,
+    required this.onDismiss,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0.0, end: 1.0),
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+        builder: (context, t, child) {
+          return Opacity(
+            opacity: t,
+            child: Transform.translate(
+              offset: Offset(0, -16 * (1 - t)),
+              child: child,
+            ),
+          );
+        },
+        child: GestureDetector(
+          onVerticalDragEnd: (details) {
+            if ((details.velocity.pixelsPerSecond.dy) < -150) {
+              onDismiss();
+            }
+          },
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            decoration: BoxDecoration(
+              color: isError ? const Color(0xFFFEF2F2) : Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: isError ? const Color(0xFFFECACA) : AppColors.primaryLight,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.14),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isError ? Colors.red.shade50 : const Color(0xFFE0F2FE),
+                  ),
+                  child: isError
+                      ? const Icon(Icons.error_outline_rounded, color: Colors.redAccent, size: 18)
+                      : ClipOval(
+                          child: Image.asset(
+                            'assets/images/asisten-room.png',
+                            width: 34,
+                            height: 34,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                          color: isError ? const Color(0xFFB91C1C) : Colors.black87,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        message,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: isError ? const Color(0xFF991B1B) : Colors.black54,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: isError ? Colors.redAccent : AppColors.primary,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Text(
+                    'Lihat',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

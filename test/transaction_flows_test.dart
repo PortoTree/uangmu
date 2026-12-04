@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -44,11 +45,14 @@ class _FakeAudioService implements AudioRecordingService {
 
 class _FakeGeminiVoiceService extends GeminiVoiceService {
   final ParsedVoiceResult Function(String transcript, VoiceParsingContext context)? responder;
+  final Future<ParsedVoiceResult> Function(String transcript, VoiceParsingContext context)?
+      asyncResponder;
 
   _FakeGeminiVoiceService({
     required super.settingsRepository,
     required super.parsingService,
     this.responder,
+    this.asyncResponder,
   });
 
   @override
@@ -56,6 +60,9 @@ class _FakeGeminiVoiceService extends GeminiVoiceService {
     String transcript, {
     required VoiceParsingContext context,
   }) async {
+    if (asyncResponder != null) {
+      return asyncResponder!(transcript, context);
+    }
     await Future<void>.delayed(const Duration(milliseconds: 20));
     if (responder != null) {
       return responder!(transcript, context);
@@ -637,6 +644,226 @@ void main() {
 
     final afterDeleteWallets = await walletRepo.getWallets();
     expect(afterDeleteWallets.firstWhere((w) => w.id == permata.id).balance, 800000);
+
+    await db.close();
+  });
+
+  testWidgets('Voice chat avatar, fullscreen drag/toggle replacing settings icon, multi-line follow-up pills, and draft persistence', (tester) async {
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({
+      'byok_enabled': 'true',
+      'gemini_api_key': 'FAKE_KEY',
+    });
+
+    final db = AppDatabase(NativeDatabase.memory());
+    final walletRepo = WalletRepositoryImpl(database: db);
+    final categoryRepo = CategoryRepositoryImpl(database: db);
+    final txRepo = TransactionRepositoryImpl(database: db);
+    final settingsRepo = SettingsRepositoryImpl();
+    await categoryRepo.initDefaultCategories();
+    await walletRepo.createWallet(name: 'BCA', type: 'bank', initialBalance: 500000);
+
+    const longFollowup =
+        'Bandingkan pengeluaran makanan minggu ini dengan minggu sebelumnya secara rinci';
+
+    final voiceBloc = VoiceBloc(
+      recordingService: _FakeAudioService(),
+      geminiVoiceService: _FakeGeminiVoiceService(
+        settingsRepository: settingsRepo,
+        parsingService: VoiceParsingService(),
+        responder: (transcript, ctx) => ParsedVoiceResult(
+          rawTranscript: transcript,
+          intent: VoiceIntent.financialAdvice,
+          conversationalResponse: 'Ini ringkasan analisis keuanganmu.',
+          suggestedFollowups: const [longFollowup],
+        ),
+      ),
+      transactionRepository: txRepo,
+    );
+    final walletBloc = WalletBloc(walletRepository: walletRepo)..add(const LoadWalletsEvent());
+    final txBloc = TransactionBloc(
+      transactionRepository: txRepo,
+      categoryRepository: categoryRepo,
+    )..add(const LoadTransactionsEvent());
+    const chatStorage = VoiceChatStorage();
+
+    await tester.pumpWidget(
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<CategoryRepository>.value(value: categoryRepo),
+          RepositoryProvider<TransactionRepository>.value(value: txRepo),
+        ],
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: walletBloc),
+            BlocProvider.value(value: txBloc),
+            BlocProvider.value(value: voiceBloc),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (btnCtx) => ElevatedButton(
+                  key: const ValueKey('open_chat_btn'),
+                  onPressed: () => SmoothModal.showSmoothBottomSheet(
+                    context: btnCtx,
+                    isScrollControlled: true,
+                    enableDrag: false,
+                    backgroundColor: Colors.transparent,
+                    builder: (_) => VoiceAssistantBottomSheet(
+                      settingsRepository: settingsRepo,
+                      chatStorage: chatStorage,
+                    ),
+                  ),
+                  child: const Text('Buka Chat'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('open_chat_btn')));
+    await tester.pumpAndSettle();
+
+    // 1. AI bubble uses asisten-room.png and header replaces settings with fullscreen toggle
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Image && w.image is AssetImage && (w.image as AssetImage).assetName == 'assets/images/asisten-room.png',
+      ),
+      findsAtLeastNWidgets(1),
+    );
+    expect(find.byIcon(Icons.settings_outlined), findsNothing);
+    expect(find.byKey(const ValueKey('voice_fullscreen_toggle_button')), findsOneWidget);
+
+    // Normal height < 720
+    final sheetBeforeFullscreen = tester.getRect(find.byType(VoiceAssistantBottomSheet));
+    expect(sheetBeforeFullscreen.height, lessThan(700));
+
+    // 2. Tap fullscreen icon -> expands to 720 full height
+    await tester.tap(find.byKey(const ValueKey('voice_fullscreen_toggle_button')));
+    await tester.pumpAndSettle();
+    final sheetAtFullscreen = tester.getRect(find.byType(VoiceAssistantBottomSheet));
+    expect(sheetAtFullscreen.height, closeTo(720, 1.0));
+    expect(find.byIcon(Icons.fullscreen_exit_rounded), findsOneWidget);
+
+    // 3. Drag down from fullscreen -> shrinks back to normal (~612) without closing modal
+    await tester.drag(find.byKey(const ValueKey('voice_header_drag_area')), const Offset(0, 120));
+    await tester.pumpAndSettle();
+    expect(find.byType(VoiceAssistantBottomSheet), findsOneWidget);
+    expect(tester.getRect(find.byType(VoiceAssistantBottomSheet)).height, lessThan(700));
+
+    // 4. Drag up from normal -> expands back to fullscreen
+    await tester.drag(find.byKey(const ValueKey('voice_header_drag_area')), const Offset(0, -120));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(VoiceAssistantBottomSheet)).height, closeTo(720, 1.0));
+
+    // 5. Long follow-up pill wraps multi-line cleanly without truncation
+    await tester.enterText(find.byType(TextField), 'Evaluasi belanjaku');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pumpAndSettle();
+    final pillTextFinder = find.text(longFollowup);
+    expect(pillTextFinder, findsOneWidget);
+    expect(tester.getSize(pillTextFinder).height, greaterThan(28));
+
+    // 6. Type draft text, close modal completely, reopen -> draft still preserved
+    await tester.enterText(find.byType(TextField), 'catatan draft kopi');
+    await tester.pump();
+    // Drag down twice: fullscreen -> normal -> close
+    await tester.drag(find.byKey(const ValueKey('voice_header_drag_area')), const Offset(0, 120));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byKey(const ValueKey('voice_header_drag_area')), const Offset(0, 180));
+    await tester.pumpAndSettle();
+    expect(find.byType(VoiceAssistantBottomSheet), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('open_chat_btn')));
+    await tester.pumpAndSettle();
+    final reopenedField = tester.widget<TextField>(find.byType(TextField));
+    expect(reopenedField.controller?.text, 'catatan draft kopi');
+
+    await db.close();
+  });
+
+  testWidgets('Background AI processing keeps running on modal close, shows top toast, and tap reopens chat with reply', (tester) async {
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({
+      'byok_enabled': 'true',
+      'gemini_api_key': 'FAKE_KEY',
+    });
+
+    final db = AppDatabase(NativeDatabase.memory());
+    final walletRepo = WalletRepositoryImpl(database: db);
+    final categoryRepo = CategoryRepositoryImpl(database: db);
+    final txRepo = TransactionRepositoryImpl(database: db);
+    final settingsRepo = SettingsRepositoryImpl();
+    await categoryRepo.initDefaultCategories();
+    await walletRepo.createWallet(name: 'SeaBank', type: 'bank', initialBalance: 600000);
+
+    final pendingReply = Completer<ParsedVoiceResult>();
+    final geminiService = _FakeGeminiVoiceService(
+      settingsRepository: settingsRepo,
+      parsingService: VoiceParsingService(),
+      asyncResponder: (transcript, ctx) => pendingReply.future,
+    );
+
+    await tester.pumpWidget(
+      UangMuApp(
+        walletRepository: walletRepo,
+        categoryRepository: categoryRepo,
+        transactionRepository: txRepo,
+        settingsRepository: settingsRepo,
+        geminiVoiceService: geminiService,
+        audioRecordingService: _FakeAudioService(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Open AI assistant sheet via floating AI button
+    await tester.tap(find.byKey(const ValueKey('floating_ai_assistant_button')));
+    await tester.pumpAndSettle();
+    expect(find.byType(VoiceAssistantBottomSheet), findsOneWidget);
+
+    // Send prompt while reply stays pending, then close sheet via drag down
+    await tester.enterText(find.byType(TextField), 'Berapa saldo aku sekarang?');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    await tester.drag(find.byKey(const ValueKey('voice_header_drag_area')), const Offset(0, 180));
+    await tester.pumpAndSettle();
+    expect(find.byType(VoiceAssistantBottomSheet), findsNothing);
+
+    // Complete AI processing in background -> top toast appears
+    pendingReply.complete(
+      const ParsedVoiceResult(
+        rawTranscript: 'Berapa saldo aku sekarang?',
+        intent: VoiceIntent.financialQuery,
+        conversationalResponse: 'Total saldo kamu saat ini Rp 600.000 di SeaBank.',
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final toastFinder = find.byKey(const ValueKey('ai_background_result_toast'));
+    expect(toastFinder, findsOneWidget);
+    expect(tester.getTopLeft(toastFinder).dy, lessThan(120));
+    expect(find.textContaining('Total saldo kamu saat ini Rp 600.000'), findsOneWidget);
+
+    // Tap toast -> reopens chat room with saved AI reply bubble
+    await tester.tap(toastFinder);
+    await tester.pumpAndSettle();
+    expect(find.byType(VoiceAssistantBottomSheet), findsOneWidget);
+    expect(find.text('Total saldo kamu saat ini Rp 600.000 di SeaBank.'), findsOneWidget);
 
     await db.close();
   });

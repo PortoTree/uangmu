@@ -5,6 +5,7 @@ import '../../domain/models/voice_chat_message.dart';
 class VoiceChatStorage {
   static const String _messagesKey = 'voice_chat_messages_v1';
   static const String _shortcutsKey = 'voice_chat_shortcuts_v1';
+  static const String _draftKey = 'voice_chat_draft_v1';
   static const int maxShortcuts = 6;
 
   static const List<String> defaultShortcuts = [
@@ -86,5 +87,52 @@ class VoiceChatStorage {
           .toList();
       await prefs.setStringList(_shortcutsKey, sanitized);
     } catch (_) {}
+  }
+
+  Future<String> loadDraft() async {
+    try {
+      final prefs = await _getPrefs();
+      return prefs.getString(_draftKey) ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  Future<void> saveDraft(String draft) async {
+    try {
+      final prefs = await _getPrefs();
+      if (draft.isEmpty) {
+        await prefs.remove(_draftKey);
+      } else {
+        await prefs.setString(_draftKey, draft);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> clearDraft() async {
+    try {
+      final prefs = await _getPrefs();
+      await prefs.remove(_draftKey);
+    } catch (_) {}
+  }
+
+  Future<void> appendBackgroundAiMessage({
+    required VoiceChatMessage aiMessage,
+    String? resolvedVoiceTranscript,
+  }) async {
+    final current = await loadMessages();
+    final updated = List<VoiceChatMessage>.from(current)
+      ..removeWhere((m) => m.isTyping);
+    if (resolvedVoiceTranscript != null && resolvedVoiceTranscript.trim().isNotEmpty) {
+      final lastVoiceIdx =
+          updated.lastIndexWhere((m) => m.role == VoiceChatRole.user && m.isVoice);
+      if (lastVoiceIdx != -1) {
+        updated[lastVoiceIdx] = updated[lastVoiceIdx].copyWith(
+          text: resolvedVoiceTranscript.trim(),
+        );
+      }
+    }
+    updated.add(aiMessage);
+    await saveMessages(updated);
   }
 }
