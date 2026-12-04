@@ -29,7 +29,8 @@ class WidgetVoiceOverlayScreen extends StatefulWidget {
       _WidgetVoiceOverlayScreenState();
 }
 
-class _WidgetVoiceOverlayScreenState extends State<WidgetVoiceOverlayScreen> {
+class _WidgetVoiceOverlayScreenState extends State<WidgetVoiceOverlayScreen>
+    with WidgetsBindingObserver {
   static const _widgetChannel = MethodChannel('com.uangmu.uangmu/widget');
 
   _OverlayPhase _phase = _OverlayPhase.recording;
@@ -38,11 +39,13 @@ class _WidgetVoiceOverlayScreenState extends State<WidgetVoiceOverlayScreen> {
   String? _errorText;
   int _seconds = 0;
   Timer? _timer;
-  Timer? _autoCloseTimer;
+  bool _isBackgrounded = false;
+  bool _hasPendingTransaction = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _startRecording();
     });
@@ -50,14 +53,19 @@ class _WidgetVoiceOverlayScreenState extends State<WidgetVoiceOverlayScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
-    _autoCloseTimer?.cancel();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isBackgrounded =
+        state == AppLifecycleState.paused || state == AppLifecycleState.hidden;
   }
 
   Future<void> _closeOverlay() async {
     _timer?.cancel();
-    _autoCloseTimer?.cancel();
     try {
       await _widgetChannel.invokeMethod<void>('closeOverlay');
     } catch (_) {
@@ -65,6 +73,12 @@ class _WidgetVoiceOverlayScreenState extends State<WidgetVoiceOverlayScreen> {
         SystemNavigator.pop();
       }
     }
+  }
+
+  Future<void> _moveToBack() async {
+    try {
+      await _widgetChannel.invokeMethod<void>('moveToBack');
+    } catch (_) {}
   }
 
   Future<void> _startRecording() async {
@@ -176,11 +190,15 @@ class _WidgetVoiceOverlayScreenState extends State<WidgetVoiceOverlayScreen> {
       _phase = _OverlayPhase.done;
       _transcript = result.rawTranscript;
       _replyText = reply;
+      _hasPendingTransaction = result.transactions.isNotEmpty;
     });
 
-    _autoCloseTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted) _closeOverlay();
-    });
+    if (_isBackgrounded) {
+      _widgetChannel.invokeMethod<void>('showResultNotification', {
+        'title': '+UangMu Voice AI',
+        'body': reply,
+      }).catchError((_) {});
+    }
   }
 
   @override
@@ -203,7 +221,7 @@ class _WidgetVoiceOverlayScreenState extends State<WidgetVoiceOverlayScreen> {
         backgroundColor: Colors.transparent,
         body: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: _cancelAndClose,
+          onTap: _phase == _OverlayPhase.processing ? null : _cancelAndClose,
           child: Align(
             alignment: Alignment.bottomCenter,
             child: GestureDetector(
@@ -257,7 +275,9 @@ class _WidgetVoiceOverlayScreenState extends State<WidgetVoiceOverlayScreen> {
                             ),
                           ),
                           IconButton(
-                            onPressed: _cancelAndClose,
+                            onPressed: _phase == _OverlayPhase.processing
+                                ? _moveToBack
+                                : _cancelAndClose,
                             icon: const Icon(
                               Icons.close_rounded,
                               color: Color(0xFF94A3B8),
@@ -376,17 +396,64 @@ class _WidgetVoiceOverlayScreenState extends State<WidgetVoiceOverlayScreen> {
                           ),
                         ),
                         const SizedBox(height: 14),
-                        ElevatedButton(
-                          onPressed: _closeOverlay,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF1E293B),
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            padding: const EdgeInsets.symmetric(vertical: 11),
-                          ),
-                          child: const Text('Tutup'),
+                        Row(
+                          children: [
+                            if (_hasPendingTransaction) ...[
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: _closeOverlay,
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: const Color(0xFFCBD5E1),
+                                    side: BorderSide(
+                                      color: Colors.white.withValues(alpha: 0.2),
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 11),
+                                  ),
+                                  child: const Text('Tutup'),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                flex: 2,
+                                child: ElevatedButton.icon(
+                                  onPressed: _closeOverlay,
+                                  icon: const Icon(
+                                    Icons.check_circle_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Konfirmasi Transaksi'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.primary,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 11),
+                                  ),
+                                ),
+                              ),
+                            ] else
+                              Expanded(
+                                child: ElevatedButton(
+                                  onPressed: _closeOverlay,
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF1E293B),
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 11),
+                                  ),
+                                  child: const Text('Tutup'),
+                                ),
+                              ),
+                          ],
                         ),
                       ] else ...[
                         Text(
