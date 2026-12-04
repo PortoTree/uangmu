@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../domain/repositories/settings_repository.dart';
+import '../../../reminder/presentation/screens/reminder_settings_screen.dart';
 import '../../../voice/data/services/gemini_voice_service.dart';
 import '../../../voice/domain/models/ai_persona.dart';
 
-class SettingsScreen extends StatefulWidget {
+class SettingsScreen extends StatelessWidget {
   final SettingsRepository settingsRepository;
   final GeminiVoiceService? geminiVoiceService;
 
@@ -15,10 +17,147 @@ class SettingsScreen extends StatefulWidget {
   });
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF9FAFB),
+      appBar: AppBar(
+        title: const Text(
+          'Pengaturan',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 19),
+        ),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        foregroundColor: Colors.black87,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.grey.shade200),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                _SettingsMenuTile(
+                  key: const ValueKey('settings_menu_assistant'),
+                  icon: Icons.auto_awesome_rounded,
+                  iconColor: const Color(0xFF10B981),
+                  title: 'Pengaturan asisten',
+                  subtitle: 'Gemini API Key, status BYOK & persona AI',
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => AssistantSettingsScreen(
+                          settingsRepository: settingsRepository,
+                          geminiVoiceService: geminiVoiceService,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                Divider(height: 1, color: Colors.grey.shade200),
+                _SettingsMenuTile(
+                  key: const ValueKey('settings_menu_reminder'),
+                  icon: Icons.alarm_rounded,
+                  iconColor: const Color(0xFFF59E0B),
+                  title: 'Atur pengingat',
+                  subtitle: 'Jadwal default harian/mingguan/bulanan, H-1 & suara',
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ReminderSettingsScreen(),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsMenuTile extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _SettingsMenuTile({
+    super.key,
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: iconColor.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(icon, size: 22, color: iconColor),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: Colors.grey),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class AssistantSettingsScreen extends StatefulWidget {
+  final SettingsRepository settingsRepository;
+  final GeminiVoiceService? geminiVoiceService;
+
+  const AssistantSettingsScreen({
+    super.key,
+    required this.settingsRepository,
+    this.geminiVoiceService,
+  });
+
+  @override
+  State<AssistantSettingsScreen> createState() => _AssistantSettingsScreenState();
+}
+
+class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
   final _keyController = TextEditingController();
   bool _isByokEnabled = true;
   bool _isLoading = true;
@@ -150,7 +289,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF9FAFB),
       appBar: AppBar(
-        title: const Text('Pengaturan Voice AI'),
+        title: const Text('Pengaturan Asisten'),
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Colors.black87,

@@ -18,8 +18,9 @@ class VoiceChatMessage {
   final bool isKeyMissing;
   final bool isSaved;
   final bool isCancelled;
+  final DateTime createdAt;
 
-  const VoiceChatMessage({
+  VoiceChatMessage({
     required this.id,
     required this.role,
     required this.text,
@@ -34,7 +35,8 @@ class VoiceChatMessage {
     this.isKeyMissing = false,
     this.isSaved = false,
     this.isCancelled = false,
-  });
+    DateTime? createdAt,
+  }) : createdAt = createdAt ?? DateTime.now();
 
   factory VoiceChatMessage.fromParsedVoiceResult(
     ParsedVoiceResult result, {
@@ -109,6 +111,7 @@ class VoiceChatMessage {
     bool? isKeyMissing,
     bool? isSaved,
     bool? isCancelled,
+    DateTime? createdAt,
   }) {
     return VoiceChatMessage(
       id: id,
@@ -125,6 +128,7 @@ class VoiceChatMessage {
       isKeyMissing: isKeyMissing ?? this.isKeyMissing,
       isSaved: isSaved ?? this.isSaved,
       isCancelled: isCancelled ?? this.isCancelled,
+      createdAt: createdAt ?? this.createdAt,
     );
   }
 
@@ -138,6 +142,7 @@ class VoiceChatMessage {
       'isKeyMissing': isKeyMissing,
       'isSaved': isSaved,
       'isCancelled': isCancelled,
+      'createdAt': createdAt.toIso8601String(),
       'transactions': transactions.map(_transactionToJson).toList(),
       'transfer': transfer?.toJson(),
       'mutation': mutation?.toJson(),
@@ -188,6 +193,7 @@ class VoiceChatMessage {
       isKeyMissing: json['isKeyMissing'] as bool? ?? false,
       isSaved: json['isSaved'] as bool? ?? false,
       isCancelled: json['isCancelled'] as bool? ?? false,
+      createdAt: DateTime.tryParse((json['createdAt'] as String?) ?? ''),
     );
   }
 

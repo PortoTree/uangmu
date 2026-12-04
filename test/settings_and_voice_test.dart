@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uangmu/core/utils/smooth_modal.dart';
 import 'package:uangmu/features/category/domain/models/category_model.dart';
 import 'package:uangmu/features/category/domain/repositories/category_repository.dart';
@@ -103,6 +104,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.byKey(const ValueKey('settings_menu_assistant')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings_menu_reminder')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('settings_menu_assistant')));
+    await tester.pumpAndSettle();
+
     expect(find.byKey(const ValueKey('settings_api_key_field')), findsOneWidget);
     expect(find.text('Simpan Kunci'), findsOneWidget);
     expect(find.text('Cara Mendapatkan Kunci Gemini Gratis:'), findsOneWidget);
@@ -159,6 +166,7 @@ void main() {
   });
 
   testWidgets('VoiceAssistantBottomSheet enables mic when Gemini API key is set', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
     final validRepo = _FakeSettingsRepository(apiKey: 'AIzaSyTest123456', byokEnabled: true);
     final parsingService = VoiceParsingService();
     final voiceService = GeminiVoiceService(
@@ -184,8 +192,7 @@ void main() {
         ),
       ),
     );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('voice_missing_key_notice')), findsNothing);
     expect(find.text('Ketuk untuk Mulai Bicara'), findsOneWidget);
@@ -245,6 +252,8 @@ void main() {
         home: SettingsScreen(settingsRepository: repo),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings_menu_assistant')));
     await tester.pumpAndSettle();
 
     expect(find.text('Kepribadian Asisten AI'), findsOneWidget);

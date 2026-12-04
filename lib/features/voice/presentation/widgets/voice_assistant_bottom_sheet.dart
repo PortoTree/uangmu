@@ -126,22 +126,14 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     final hasKey = key != null && key.trim().isNotEmpty;
 
     if (!mounted) return;
-    setState(() {
-      _isByokEnabled = byok;
-      _hasApiKey = hasKey;
-      _activePersona = persona;
-      _isCheckingApiKey = false;
-      if (_isApiKeyReady && _messages.isEmpty) {
-        _messages.add(_createWelcomeMessage());
-      }
-    });
-
-    if (!_isApiKeyReady) return;
-
-    if (widget.initialMode == 'text') {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _textFocusNode.requestFocus();
+    if (!hasKey || !byok) {
+      setState(() {
+        _isByokEnabled = byok;
+        _hasApiKey = hasKey;
+        _activePersona = persona;
+        _isCheckingApiKey = false;
       });
+      return;
     }
 
     final loadedMessages = await _storage.loadMessages();
@@ -163,11 +155,17 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     }
 
     setState(() {
+      _isByokEnabled = byok;
+      _hasApiKey = hasKey;
+      _activePersona = persona;
+      _isCheckingApiKey = false;
       _shortcuts = loadedShortcuts;
       if (loadedMessages.isNotEmpty && !_hasUserHistory) {
         _messages
           ..clear()
           ..addAll(loadedMessages);
+      } else if (_messages.isEmpty) {
+        _messages.add(_createWelcomeMessage());
       }
       if (isProcessingInBg) {
         _awaitingAiResponse = true;
@@ -184,8 +182,10 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
       }
     });
 
-    if (_hasUserHistory || loadedMessages.isNotEmpty || isProcessingInBg) {
-      _scrollToBottom(6);
+    if (widget.initialMode == 'text') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _textFocusNode.requestFocus();
+      });
     }
   }
 
@@ -219,15 +219,12 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     }
   }
 
-  void _scrollToBottom([int retries = 4]) {
+  void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
-      final target = _scrollController.position.maxScrollExtent;
+      final target = _hasUserHistory ? 0.0 : _scrollController.position.maxScrollExtent;
       if ((_scrollController.position.pixels - target).abs() > 1.0) {
         _scrollController.jumpTo(target);
-      }
-      if (retries > 0) {
-        _scrollToBottom(retries - 1);
       }
     });
   }
@@ -1148,22 +1145,38 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                       return Stack(
                         children: [
                           Positioned.fill(
-                            child: ListView.builder(
-                              controller: _scrollController,
-                              padding: EdgeInsets.fromLTRB(
-                                16,
-                                14,
-                                16,
-                                showShortcutOverlay ? 40 : 14,
-                              ),
-                              itemCount: _messages.length + (showVoiceActionPill ? 1 : 0),
-                              itemBuilder: (context, index) {
-                                if (index == _messages.length) {
-                                  return _buildEmptyChatVoicePill();
-                                }
-                                return _buildChatBubble(_messages[index], maxBubbleWidth);
-                              },
-                            ),
+                            child: _hasUserHistory
+                                ? ListView.builder(
+                                    controller: _scrollController,
+                                    reverse: true,
+                                    padding: EdgeInsets.fromLTRB(
+                                      16,
+                                      14,
+                                      16,
+                                      showShortcutOverlay ? 40 : 14,
+                                    ),
+                                    itemCount: _messages.length,
+                                    itemBuilder: (context, index) {
+                                      final msg = _messages[_messages.length - 1 - index];
+                                      return _buildChatBubble(msg, maxBubbleWidth);
+                                    },
+                                  )
+                                : ListView.builder(
+                                    controller: _scrollController,
+                                    padding: EdgeInsets.fromLTRB(
+                                      16,
+                                      14,
+                                      16,
+                                      showShortcutOverlay ? 40 : 14,
+                                    ),
+                                    itemCount: _messages.length + (showVoiceActionPill ? 1 : 0),
+                                    itemBuilder: (context, index) {
+                                      if (index == _messages.length) {
+                                        return _buildEmptyChatVoicePill();
+                                      }
+                                      return _buildChatBubble(_messages[index], maxBubbleWidth);
+                                    },
+                                  ),
                           ),
                           if (showShortcutOverlay && _isShortcutExpanded && !_isDraggingShortcut)
                             Positioned.fill(
@@ -1657,14 +1670,33 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     );
   }
 
+  String _formatBubbleTimestamp(DateTime dt) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final msgDay = DateTime(dt.year, dt.month, dt.day);
+    final timeStr = '${dt.hour.toString().padLeft(2, '0')}.${dt.minute.toString().padLeft(2, '0')}';
+
+    if (today.difference(msgDay).inDays >= 1) {
+      const days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+      final dayName = days[(dt.weekday - 1).clamp(0, 6)];
+      final d = dt.day.toString().padLeft(2, '0');
+      final m = dt.month.toString().padLeft(2, '0');
+      final y = (dt.year % 100).toString().padLeft(2, '0');
+      return '$dayName, $d/$m/$y  $timeStr';
+    }
+    return timeStr;
+  }
+
   Widget _buildChatBubble(VoiceChatMessage msg, double maxBubbleWidth) {
+    final timestampLabel = _formatBubbleTimestamp(msg.createdAt);
+
     if (msg.role == VoiceChatRole.user) {
       return Align(
         alignment: Alignment.centerRight,
         child: Container(
           constraints: BoxConstraints(maxWidth: maxBubbleWidth),
           margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
           decoration: const BoxDecoration(
             gradient: LinearGradient(
               colors: [Color(0xFF10B981), Color(0xFF059669)],
@@ -1705,6 +1737,15 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                   color: Colors.white,
                   fontSize: 13.5,
                   height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                timestampLabel,
+                style: const TextStyle(
+                  fontSize: 10,
+                  color: Colors.white70,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ],
@@ -1750,7 +1791,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
           Flexible(
             child: Container(
               constraints: BoxConstraints(maxWidth: maxBubbleWidth),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              padding: const EdgeInsets.fromLTRB(14, 11, 14, 8),
               decoration: BoxDecoration(
                 color: isError ? const Color(0xFFFEF2F2) : const Color(0xFFF3F4F6),
                 borderRadius: const BorderRadius.only(
@@ -1763,7 +1804,26 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                   color: isError ? const Color(0xFFFECACA) : Colors.grey.shade200,
                 ),
               ),
-              child: msg.isTyping ? const _TypingDotsBubble() : _buildAiBubbleContent(msg),
+              child: msg.isTyping
+                  ? const _TypingDotsBubble()
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildAiBubbleContent(msg),
+                        const SizedBox(height: 5),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            timestampLabel,
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: Colors.grey.shade500,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
             ),
           ),
         ],
@@ -2038,54 +2098,67 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   }
 
   Widget _buildInputComposer() {
-    return Row(
-      children: [
-        Expanded(
-          child: TextField(
-            controller: _textController,
-            focusNode: _textFocusNode,
-            enabled: !_awaitingAiResponse,
-            textInputAction: TextInputAction.send,
-            decoration: InputDecoration(
-              hintText: 'Ketik transaksi atau tanya AI...',
-              hintStyle: const TextStyle(fontSize: 13, color: Colors.black38),
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-              filled: true,
-              fillColor: const Color(0xFFF3F4F6),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(22),
-                borderSide: BorderSide.none,
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(22),
-                borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _textController,
+      builder: (context, value, _) {
+        final hasText = value.text.trim().isNotEmpty;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _textController,
+                focusNode: _textFocusNode,
+                enabled: !_awaitingAiResponse,
+                minLines: 1,
+                maxLines: 3,
+                keyboardType: TextInputType.multiline,
+                textInputAction: TextInputAction.newline,
+                style: const TextStyle(fontSize: 13.5, height: 1.35),
+                decoration: InputDecoration(
+                  hintText: 'Ketik transaksi atau tanya AI...',
+                  hintStyle: const TextStyle(fontSize: 13, color: Colors.black38),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  filled: true,
+                  fillColor: const Color(0xFFF3F4F6),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(22),
+                    borderSide: BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(22),
+                    borderSide: const BorderSide(color: Color(0xFF10B981), width: 1.5),
+                  ),
+                ),
               ),
             ),
-            onSubmitted: (_) => _sendTextPrompt(),
-          ),
-        ),
-        const SizedBox(width: 8),
-        IconButton(
-          onPressed: _awaitingAiResponse ? null : _startRecording,
-          icon: const Icon(Icons.mic_rounded, size: 22),
-          style: IconButton.styleFrom(
-            backgroundColor: const Color(0xFF10B981).withValues(alpha: 0.12),
-            foregroundColor: const Color(0xFF059669),
-          ),
-          tooltip: 'Rekam Suara',
-        ),
-        const SizedBox(width: 4),
-        IconButton.filled(
-          onPressed: _awaitingAiResponse ? null : () => _sendTextPrompt(),
-          icon: const Icon(Icons.send_rounded, size: 18),
-          style: IconButton.styleFrom(
-            backgroundColor: const Color(0xFF10B981),
-            foregroundColor: Colors.white,
-          ),
-          tooltip: 'Kirim Pesan',
-        ),
-      ],
+            if (!hasText) ...[
+              const SizedBox(width: 8),
+              IconButton(
+                key: const ValueKey('voice_composer_mic_button'),
+                onPressed: _awaitingAiResponse ? null : _startRecording,
+                icon: const Icon(Icons.mic_rounded, size: 22),
+                style: IconButton.styleFrom(
+                  backgroundColor: const Color(0xFF10B981).withValues(alpha: 0.12),
+                  foregroundColor: const Color(0xFF059669),
+                ),
+                tooltip: 'Rekam Suara',
+              ),
+            ],
+            const SizedBox(width: 6),
+            IconButton.filled(
+              onPressed: _awaitingAiResponse ? null : () => _sendTextPrompt(),
+              icon: const Icon(Icons.send_rounded, size: 18),
+              style: IconButton.styleFrom(
+                backgroundColor: const Color(0xFF10B981),
+                foregroundColor: Colors.white,
+              ),
+              tooltip: 'Kirim Pesan',
+            ),
+          ],
+        );
+      },
     );
   }
 

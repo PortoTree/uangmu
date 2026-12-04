@@ -32,7 +32,10 @@ import 'package:uangmu/features/investment/presentation/screens/investment_scree
 import 'package:uangmu/features/market/domain/models/market_asset.dart';
 import 'package:uangmu/features/market/domain/repositories/market_repository.dart';
 import 'package:uangmu/features/market/presentation/bloc/market_bloc.dart';
+import 'package:uangmu/features/notification/presentation/screens/notification_screen.dart';
 import 'package:uangmu/features/reminder/presentation/screens/reminder_screen.dart';
+import 'package:uangmu/features/reminder/presentation/screens/reminder_settings_screen.dart';
+import 'package:uangmu/features/settings/presentation/screens/settings_screen.dart';
 import 'package:uangmu/features/voice/domain/models/voice_chat_message.dart';
 import 'package:uangmu/main.dart';
 
@@ -1063,6 +1066,161 @@ void main() {
     expect(find.text('Pasar'), findsOneWidget);
     expect(find.text('Pasar & Investasi'), findsNothing);
     expect(find.text('Target Saya'), findsNothing);
+
+    await db.close();
+  });
+
+  testWidgets('Chat bubble timestamps, auto-expanding 3-line input hiding mic, Settings menu, Reminder slide modal & real notifications', (tester) async {
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({
+      'byok_enabled': 'true',
+      'gemini_api_key': 'FAKE_KEY',
+    });
+
+    const chatStorage = VoiceChatStorage();
+    final twoDaysAgo = DateTime.now().subtract(const Duration(days: 2));
+    final oldTs = DateTime(twoDaysAgo.year, twoDaysAgo.month, twoDaysAgo.day, 21, 22);
+    final nowTs = DateTime.now();
+    await chatStorage.saveMessages([
+      VoiceChatMessage(
+        id: 'old_msg',
+        role: VoiceChatRole.user,
+        text: 'Pesan lama dua hari lalu',
+        createdAt: oldTs,
+      ),
+      VoiceChatMessage(
+        id: 'today_msg',
+        role: VoiceChatRole.ai,
+        text: 'Balasan hari ini',
+        createdAt: nowTs,
+      ),
+    ]);
+
+    final db = AppDatabase(NativeDatabase.memory());
+    final walletRepo = WalletRepositoryImpl(database: db);
+    final categoryRepo = CategoryRepositoryImpl(database: db);
+    final txRepo = TransactionRepositoryImpl(database: db);
+    final settingsRepo = SettingsRepositoryImpl();
+    await categoryRepo.initDefaultCategories();
+
+    final voiceBloc = VoiceBloc(
+      recordingService: _FakeAudioService(),
+      geminiVoiceService: _FakeGeminiVoiceService(
+        settingsRepository: settingsRepo,
+        parsingService: VoiceParsingService(),
+      ),
+      transactionRepository: txRepo,
+    );
+    final walletBloc = WalletBloc(walletRepository: walletRepo)..add(const LoadWalletsEvent());
+    final txBloc = TransactionBloc(
+      transactionRepository: txRepo,
+      categoryRepository: categoryRepo,
+    )..add(const LoadTransactionsEvent());
+
+    // 1. Timestamps + reverse direct bottom + expanding 3-line input hiding mic icon
+    await tester.pumpWidget(
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<CategoryRepository>.value(value: categoryRepo),
+          RepositoryProvider<TransactionRepository>.value(value: txRepo),
+        ],
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: walletBloc),
+            BlocProvider.value(value: txBloc),
+            BlocProvider.value(value: voiceBloc),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: VoiceAssistantBottomSheet(
+                settingsRepository: settingsRepo,
+                chatStorage: chatStorage,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Old message (> 1 day) shows day + dd/MM/yy  HH.mm; today shows HH.mm only
+    const days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+    final expectedOldDay = days[(oldTs.weekday - 1).clamp(0, 6)];
+    final expectedTodayTime =
+        '${nowTs.hour.toString().padLeft(2, '0')}.${nowTs.minute.toString().padLeft(2, '0')}';
+    expect(find.textContaining('$expectedOldDay, '), findsOneWidget);
+    expect(find.textContaining('21.22'), findsOneWidget);
+    expect(find.text(expectedTodayTime), findsOneWidget);
+
+    // Mic visible when empty, hidden when typing, and TextField supports maxLines=3
+    expect(find.byKey(const ValueKey('voice_composer_mic_button')), findsOneWidget);
+    final tfBefore = tester.widget<TextField>(find.byType(TextField));
+    expect(tfBefore.maxLines, 3);
+    final widthEmpty = tester.getSize(find.byType(TextField)).width;
+
+    await tester.enterText(
+      find.byType(TextField),
+      'Baris satu\nBaris dua\nBaris tiga',
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('voice_composer_mic_button')), findsNothing);
+    final widthWithText = tester.getSize(find.byType(TextField)).width;
+    expect(widthWithText, greaterThan(widthEmpty));
+
+    // 2. SettingsScreen menu has Pengaturan asisten & Atur pengingat
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(settingsRepository: settingsRepo),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Pengaturan asisten'), findsOneWidget);
+    expect(find.text('Atur pengingat'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('settings_menu_reminder')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReminderSettingsScreen), findsOneWidget);
+    expect(find.byKey(const ValueKey('reminder_h1_switch')), findsOneWidget);
+    expect(find.byKey(const ValueKey('reminder_hari_h_switch')), findsOneWidget);
+    expect(find.byKey(const ValueKey('sound_option_notif_0')), findsOneWidget);
+
+    // 3. ReminderScreen removes daily toggle, has header settings icon, opens slide modal & populates NotificationScreen
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(MaterialApp(key: UniqueKey(), home: const ReminderScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Pengingat Catat Harian'), findsNothing);
+    expect(find.byKey(const ValueKey('reminder_settings_button')), findsOneWidget);
+
+    await tester.tap(find.text('Tambah Tagihan'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('add_reminder_bottom_sheet')), findsOneWidget);
+    expect(find.byKey(const ValueKey('reminder_frequency_dropdown')), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('reminder_title_field')), 'Bayar Kos');
+    await tester.enterText(find.byKey(const ValueKey('reminder_amount_field')), '1200000');
+    await tester.ensureVisible(find.byKey(const ValueKey('save_reminder_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('save_reminder_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('add_reminder_bottom_sheet')), findsNothing);
+    expect(find.text('Bayar Kos'), findsWidgets);
+
+    // 4. NotificationScreen now shows real notification created from reminder
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(MaterialApp(key: UniqueKey(), home: const NotificationScreen()));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('notifications_empty_state')), findsNothing);
+    expect(find.text('Pengingat: Bayar Kos (Rp 1.200.000)'), findsOneWidget);
+    expect(find.text('H-1 Pengingat: Bayar Kos (Rp 1.200.000)'), findsOneWidget);
 
     await db.close();
   });

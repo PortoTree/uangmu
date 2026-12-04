@@ -1,249 +1,108 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/smooth_modal.dart';
-
-class ReminderItem {
-  final String id;
-  final String title;
-  final double amount;
-  final String dueDate;
-  final bool isPaid;
-  final int iconCodePoint;
-
-  const ReminderItem({
-    required this.id,
-    required this.title,
-    required this.amount,
-    required this.dueDate,
-    this.isPaid = false,
-    this.iconCodePoint = 0xe44f, // Icons.notifications_active_rounded
-  });
-
-  ReminderItem copyWith({bool? isPaid}) {
-    return ReminderItem(
-      id: id,
-      title: title,
-      amount: amount,
-      dueDate: dueDate,
-      isPaid: isPaid ?? this.isPaid,
-      iconCodePoint: iconCodePoint,
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'title': title,
-      'amount': amount,
-      'dueDate': dueDate,
-      'isPaid': isPaid,
-      'iconCodePoint': iconCodePoint,
-    };
-  }
-
-  factory ReminderItem.fromJson(Map<String, dynamic> json) {
-    final rawAmount = json['amount'];
-    return ReminderItem(
-      id: (json['id'] as String?) ?? DateTime.now().microsecondsSinceEpoch.toString(),
-      title: (json['title'] as String?) ?? '',
-      amount: rawAmount is num ? rawAmount.toDouble() : 0.0,
-      dueDate: (json['dueDate'] as String?) ?? 'Jatuh tempo akhir bulan',
-      isPaid: json['isPaid'] as bool? ?? false,
-      iconCodePoint: json['iconCodePoint'] is int
-          ? json['iconCodePoint'] as int
-          : Icons.notifications_active_rounded.codePoint,
-    );
-  }
-}
+import '../../data/services/reminder_notification_service.dart';
+import '../../data/services/reminder_storage.dart';
+import 'reminder_settings_screen.dart';
 
 class ReminderScreen extends StatefulWidget {
-  const ReminderScreen({super.key});
+  final ReminderStorage storage;
+  final ReminderNotificationService notificationService;
+
+  const ReminderScreen({
+    super.key,
+    this.storage = const ReminderStorage(),
+    this.notificationService = const ReminderNotificationService(),
+  });
 
   @override
   State<ReminderScreen> createState() => _ReminderScreenState();
 }
 
 class _ReminderScreenState extends State<ReminderScreen> {
-  static const String _itemsKey = 'reminders_items_v1';
-  static const String _dailyKey = 'reminders_daily_enabled_v1';
-
-  bool _dailyNotification = true;
   List<ReminderItem> _reminders = [];
+  ReminderSettings _settings = const ReminderSettings();
   bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
-    _loadReminders();
+    _loadData();
   }
 
-  Future<void> _loadReminders() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final daily = prefs.getBool(_dailyKey) ?? true;
-      final raw = prefs.getString(_itemsKey);
-      List<ReminderItem> parsed = [];
-      if (raw != null && raw.trim().isNotEmpty) {
-        final decoded = jsonDecode(raw);
-        if (decoded is List) {
-          parsed = decoded
-              .whereType<Map<String, dynamic>>()
-              .map(ReminderItem.fromJson)
-              .where((item) => item.title.isNotEmpty)
-              .toList();
-        }
-      }
-      if (!mounted) return;
-      setState(() {
-        _dailyNotification = daily;
-        _reminders = parsed;
-        _isLoading = false;
-      });
-    } catch (_) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
-    }
+  Future<void> _loadData() async {
+    final loadedReminders = await widget.storage.loadReminders();
+    final loadedSettings = await widget.storage.loadSettings();
+    if (!mounted) return;
+    setState(() {
+      _reminders = loadedReminders;
+      _settings = loadedSettings;
+      _isLoading = false;
+    });
   }
 
-  Future<void> _saveReminders() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _itemsKey,
-        jsonEncode(_reminders.map((e) => e.toJson()).toList()),
-      );
-      await prefs.setBool(_dailyKey, _dailyNotification);
-    } catch (_) {}
-  }
-
-  Future<void> _showAddReminderDialog() async {
-    final titleController = TextEditingController();
-    final amountController = TextEditingController();
-    final dueController = TextEditingController();
-
-    await SmoothModal.showSmoothDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text(
-          'Tambah Pengingat Tagihan',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ReminderSettingsScreen(
+          storage: widget.storage,
+          notificationService: widget.notificationService,
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: titleController,
-              decoration: InputDecoration(
-                labelText: 'Nama Tagihan / Pengingat',
-                hintText: 'Misal: Cicilan Motor, Kos',
-                filled: true,
-                fillColor: AppColors.surfaceVariant,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: amountController,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: 'Perkiraan Nominal (Rp)',
-                filled: true,
-                fillColor: AppColors.surfaceVariant,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: dueController,
-              decoration: InputDecoration(
-                labelText: 'Jadwal Jatuh Tempo (opsional)',
-                hintText: 'Misal: Tanggal 20 tiap bulan',
-                filled: true,
-                fillColor: AppColors.surfaceVariant,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Batal', style: TextStyle(color: AppColors.textSecondary)),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final title = titleController.text.trim();
-              final amount = double.tryParse(amountController.text.replaceAll(RegExp(r'[^0-9.]'), '')) ?? 0.0;
-              final dueText = dueController.text.trim();
-              if (title.isNotEmpty) {
-                setState(() {
-                  _reminders.add(
-                    ReminderItem(
-                      id: 'rem_${DateTime.now().microsecondsSinceEpoch}',
-                      title: title,
-                      amount: amount,
-                      dueDate: dueText.isNotEmpty ? dueText : 'Jatuh tempo akhir bulan',
-                      iconCodePoint: Icons.notifications_active_rounded.codePoint,
-                    ),
-                  );
-                });
-                await _saveReminders();
-                if (ctx.mounted) {
-                  Navigator.of(ctx).pop();
-                }
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Pengingat "$title" berhasil ditambahkan'),
-                      backgroundColor: AppColors.primaryDark,
-                    ),
-                  );
-                }
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            child: const Text('Simpan'),
-          ),
-        ],
       ),
     );
+    await _loadData();
+  }
 
-    titleController.dispose();
-    amountController.dispose();
-    dueController.dispose();
+  Future<void> _showAddReminderSheet() async {
+    await SmoothModal.showSmoothBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (modalCtx) => _AddReminderSheet(
+        settings: _settings,
+        onSave: (newItem) async {
+          setState(() {
+            _reminders.add(newItem);
+          });
+          if (modalCtx.mounted) {
+            Navigator.of(modalCtx).pop();
+          }
+          await widget.storage.saveReminders(_reminders);
+          await widget.notificationService.scheduleReminder(newItem, _settings);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Pengingat "${newItem.title}" berhasil ditambahkan'),
+                backgroundColor: AppColors.primaryDark,
+              ),
+            );
+          }
+        },
+      ),
+    );
   }
 
   Future<void> _togglePaid(int index) async {
+    final updated = _reminders[index].copyWith(isPaid: !_reminders[index].isPaid);
     setState(() {
-      _reminders[index] = _reminders[index].copyWith(isPaid: !_reminders[index].isPaid);
+      _reminders[index] = updated;
     });
-    await _saveReminders();
+    await widget.storage.saveReminders(_reminders);
+    if (updated.isPaid) {
+      await widget.notificationService.cancelReminder(updated.id);
+    } else {
+      await widget.notificationService.scheduleReminder(updated, _settings);
+    }
   }
 
   Future<void> _deleteReminder(int index) async {
+    final removed = _reminders[index];
     setState(() {
       _reminders.removeAt(index);
     });
-    await _saveReminders();
+    await widget.storage.saveReminders(_reminders);
+    await widget.notificationService.cancelReminder(removed.id);
   }
 
   @override
@@ -265,9 +124,17 @@ class _ReminderScreenState extends State<ReminderScreen> {
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
+        actions: [
+          IconButton(
+            key: const ValueKey('reminder_settings_button'),
+            onPressed: _openSettings,
+            icon: const Icon(Icons.settings_outlined, color: AppColors.textPrimary),
+            tooltip: 'Atur Pengingat',
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showAddReminderDialog,
+        onPressed: _showAddReminderSheet,
         backgroundColor: AppColors.primary,
         icon: const Icon(Icons.add_rounded, color: Colors.white),
         label: const Text(
@@ -280,66 +147,8 @@ class _ReminderScreenState extends State<ReminderScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.02),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryLight,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: const Icon(Icons.alarm_on_rounded, color: AppColors.primaryDark, size: 28),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Pengingat Catat Harian',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Setiap pukul 20:00 WIB malam',
-                          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Switch.adaptive(
-                    value: _dailyNotification,
-                    activeTrackColor: AppColors.primary,
-                    activeThumbColor: Colors.white,
-                    onChanged: (val) {
-                      setState(() => _dailyNotification = val);
-                      _saveReminders();
-                    },
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 24),
             const Text(
-              'Daftar Tagihan Rutin',
+              'Daftar Tagihan & Pengingat',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -377,7 +186,7 @@ class _ReminderScreenState extends State<ReminderScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Ketuk + Tambah Tagihan untuk mencatat jadwal tagihanmu.',
+                      'Ketuk + Tambah Tagihan untuk membuat pengingat harian, mingguan, atau bulanan.',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 12.5, color: Colors.grey.shade500),
                     ),
@@ -446,7 +255,7 @@ class _ReminderScreenState extends State<ReminderScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  item.dueDate,
+                                  item.scheduleSummary,
                                   style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
                                 ),
                               ],
@@ -455,16 +264,19 @@ class _ReminderScreenState extends State<ReminderScreen> {
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
-                              Text(
-                                CurrencyFormatter.format(item.amount),
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                  color:
-                                      item.isPaid ? AppColors.textSecondary : AppColors.primaryDark,
+                              if (item.amount > 0) ...[
+                                Text(
+                                  CurrencyFormatter.format(item.amount),
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14,
+                                    color: item.isPaid
+                                        ? AppColors.textSecondary
+                                        : AppColors.primaryDark,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 4),
+                                const SizedBox(height: 4),
+                              ],
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                 decoration: BoxDecoration(
@@ -502,6 +314,295 @@ class _ReminderScreenState extends State<ReminderScreen> {
                 },
               ),
             const SizedBox(height: 80),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AddReminderSheet extends StatefulWidget {
+  final ReminderSettings settings;
+  final Future<void> Function(ReminderItem item) onSave;
+
+  const _AddReminderSheet({
+    required this.settings,
+    required this.onSave,
+  });
+
+  @override
+  State<_AddReminderSheet> createState() => _AddReminderSheetState();
+}
+
+class _AddReminderSheetState extends State<_AddReminderSheet> {
+  final _titleController = TextEditingController();
+  final _amountController = TextEditingController();
+  ReminderFrequency _selectedFreq = ReminderFrequency.monthly;
+  late DateTime _selectedDateTime;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedDateTime = widget.settings.defaultNextDateTimeFor(_selectedFreq);
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _amountController.dispose();
+    super.dispose();
+  }
+
+  String _formatDate(DateTime dt) {
+    final d = dt.day.toString().padLeft(2, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    return '$d/$m/${dt.year}';
+  }
+
+  String _formatTime(DateTime dt) {
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '$hh.$mm';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('add_reminder_bottom_sheet'),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Tambah Pengingat Tagihan',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('reminder_title_field'),
+              controller: _titleController,
+              decoration: InputDecoration(
+                labelText: 'Nama Tagihan / Pengingat',
+                hintText: 'Misal: Cicilan Motor, Listrik, Kos',
+                filled: true,
+                fillColor: AppColors.surfaceVariant,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('reminder_amount_field'),
+              controller: _amountController,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: 'Perkiraan Nominal (Rp)',
+                hintText: 'Opsional, misal 250000',
+                filled: true,
+                fillColor: AppColors.surfaceVariant,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<ReminderFrequency>(
+              key: const ValueKey('reminder_frequency_dropdown'),
+              initialValue: _selectedFreq,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: 'Tipe Pengingat',
+                filled: true,
+                fillColor: AppColors.surfaceVariant,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+              items: ReminderFrequency.values.map((freq) {
+                return DropdownMenuItem<ReminderFrequency>(
+                  value: freq,
+                  child: Text(freq.label),
+                );
+              }).toList(),
+              onChanged: (next) {
+                if (next != null) {
+                  setState(() {
+                    _selectedFreq = next;
+                    _selectedDateTime = widget.settings.defaultNextDateTimeFor(next);
+                  });
+                }
+              },
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    key: const ValueKey('reminder_date_picker_button'),
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: _selectedDateTime,
+                        firstDate: DateTime.now().subtract(const Duration(days: 1)),
+                        lastDate: DateTime.now().add(const Duration(days: 365 * 3)),
+                      );
+                      if (picked != null && mounted) {
+                        setState(() {
+                          _selectedDateTime = DateTime(
+                            picked.year,
+                            picked.month,
+                            picked.day,
+                            _selectedDateTime.hour,
+                            _selectedDateTime.minute,
+                          );
+                        });
+                      }
+                    },
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceVariant,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.calendar_today_rounded,
+                              size: 16, color: AppColors.primaryDark),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _formatDate(_selectedDateTime),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: InkWell(
+                    key: const ValueKey('reminder_time_picker_button'),
+                    onTap: () async {
+                      final picked = await showTimePicker(
+                        context: context,
+                        initialTime: TimeOfDay.fromDateTime(_selectedDateTime),
+                      );
+                      if (picked != null && mounted) {
+                        setState(() {
+                          _selectedDateTime = DateTime(
+                            _selectedDateTime.year,
+                            _selectedDateTime.month,
+                            _selectedDateTime.day,
+                            picked.hour,
+                            picked.minute,
+                          );
+                        });
+                      }
+                    },
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceVariant,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.access_time_rounded,
+                              size: 16, color: AppColors.primaryDark),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _formatTime(_selectedDateTime),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                key: const ValueKey('save_reminder_button'),
+                onPressed: () async {
+                  final title = _titleController.text.trim();
+                  if (title.isEmpty) return;
+                  final amount =
+                      double.tryParse(_amountController.text.replaceAll(RegExp(r'[^0-9.]'), '')) ??
+                          0.0;
+                  final newItem = ReminderItem(
+                    id: 'rem_${DateTime.now().microsecondsSinceEpoch}',
+                    title: title,
+                    amount: amount,
+                    frequency: _selectedFreq,
+                    scheduledAt: _selectedDateTime,
+                  );
+                  await widget.onSave(newItem);
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                child: const Text(
+                  'Simpan Pengingat',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                ),
+              ),
+            ),
           ],
         ),
       ),

@@ -468,7 +468,7 @@ class AccountScreen extends StatelessWidget {
                       icon: Icons.settings_rounded,
                       iconColor: const Color(0xFF6366F1),
                       title: 'Pengaturan',
-                      subtitle: 'Konfigurasi Voice AI & Gemini API Key',
+                      subtitle: 'Asisten AI, jadwal pengingat & preferensi',
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(
