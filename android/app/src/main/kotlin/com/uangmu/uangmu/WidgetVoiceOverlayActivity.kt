@@ -46,6 +46,10 @@ class WidgetVoiceOverlayActivity : FlutterActivity() {
                     moveTaskToBack(true)
                     result.success(null)
                 }
+                "showProcessingNotification" -> {
+                    showVoiceProcessingNotification()
+                    result.success(null)
+                }
                 "showResultNotification" -> {
                     val title = call.argument<String>("title") ?: "+UangMu Voice AI"
                     val body = call.argument<String>("body") ?: "Perintah suara selesai diproses."
@@ -61,6 +65,44 @@ class WidgetVoiceOverlayActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun showVoiceProcessingNotification() {
+        val channelId = "uangmu_voice_processing"
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                channelId,
+                "Pemrosesan Suara",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Status pemrosesan perintah suara di latar belakang"
+            }
+            manager.createNotificationChannel(channel)
+        }
+
+        val reopenIntent = Intent(this, WidgetVoiceOverlayActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            9001,
+            reopenIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(R.drawable.ic_stat_uangmu)
+            .setContentTitle("+UangMu Voice AI")
+            .setContentText("Sedang memproses perintah suara...")
+            .setProgress(0, 0, true)
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        manager.notify(9001, notification)
     }
 
     private fun showVoiceResultNotification(title: String, body: String) {

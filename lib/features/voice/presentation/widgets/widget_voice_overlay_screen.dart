@@ -12,6 +12,7 @@ import '../../../transaction/presentation/bloc/transaction_event.dart';
 import '../../../wallet/presentation/bloc/wallet_bloc.dart';
 import '../../../wallet/presentation/bloc/wallet_event.dart';
 import '../../data/services/voice_chat_storage.dart';
+import '../../domain/models/parsed_voice_result.dart';
 import '../../domain/models/voice_chat_message.dart';
 import '../../domain/models/voice_parsing_context.dart';
 import '../../domain/services/financial_snapshot_builder.dart';
@@ -41,6 +42,7 @@ class _WidgetVoiceOverlayScreenState extends State<WidgetVoiceOverlayScreen>
   Timer? _timer;
   bool _isBackgrounded = false;
   bool _hasPendingTransaction = false;
+  ParsedVoiceResult? _parsedResult;
 
   @override
   void initState() {
@@ -60,8 +62,14 @@ class _WidgetVoiceOverlayScreenState extends State<WidgetVoiceOverlayScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _isBackgrounded =
+    final isBg =
         state == AppLifecycleState.paused || state == AppLifecycleState.hidden;
+    _isBackgrounded = isBg;
+    if (isBg && _phase == _OverlayPhase.processing) {
+      _widgetChannel
+          .invokeMethod<void>('showProcessingNotification')
+          .catchError((_) {});
+    }
   }
 
   Future<void> _closeOverlay() async {
@@ -76,9 +84,62 @@ class _WidgetVoiceOverlayScreenState extends State<WidgetVoiceOverlayScreen>
   }
 
   Future<void> _moveToBack() async {
+    if (_phase == _OverlayPhase.processing) {
+      _widgetChannel
+          .invokeMethod<void>('showProcessingNotification')
+          .catchError((_) {});
+    }
     try {
       await _widgetChannel.invokeMethod<void>('moveToBack');
     } catch (_) {}
+  }
+
+  Future<void> _confirmTransactions() async {
+    final result = _parsedResult;
+    if (result == null || result.transactions.isEmpty) {
+      await _closeOverlay();
+      return;
+    }
+
+    final txRepo = context.read<TransactionRepository>();
+    final categoryRepo = context.read<CategoryRepository>();
+    final wallets = context.read<WalletBloc>().state.wallets;
+    final defaultWalletId = wallets.isNotEmpty ? wallets.first.id : '1';
+    final expenseCats = await categoryRepo.getCategories('expense');
+    final incomeCats = await categoryRepo.getCategories('income');
+    final allCats = [...expenseCats, ...incomeCats];
+
+    for (final tx in result.transactions) {
+      final walletId = tx.resolvedWalletId ?? defaultWalletId;
+      final catId =
+          tx.resolvedCategoryId ?? (allCats.isNotEmpty ? allCats.first.id : null);
+
+      await txRepo.createTransaction(
+        walletId: walletId,
+        categoryId: catId,
+        type: tx.type.name,
+        amount: tx.amount,
+        notes: tx.notes.isNotEmpty ? tx.notes : result.rawTranscript,
+        transactionDate: tx.resolvedDate,
+        rawVoiceTranscript: result.rawTranscript,
+      );
+    }
+
+    if (!mounted) return;
+    context.read<TransactionBloc>().add(const LoadTransactionsEvent());
+    context.read<WalletBloc>().add(const LoadWalletsEvent());
+
+    final updatedWallets = context.read<WalletBloc>().state.wallets;
+    if (updatedWallets.isNotEmpty) {
+      final balance = updatedWallets.first.balance;
+      final formatted =
+          'Rp. ${balance.toInt().toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.')}';
+      _widgetChannel
+          .invokeMethod<void>('updateWidgetBalance', {'balance': formatted})
+          .catchError((_) {});
+    }
+
+    await _closeOverlay();
   }
 
   Future<void> _startRecording() async {
@@ -190,6 +251,7 @@ class _WidgetVoiceOverlayScreenState extends State<WidgetVoiceOverlayScreen>
       _phase = _OverlayPhase.done;
       _transcript = result.rawTranscript;
       _replyText = reply;
+      _parsedResult = result;
       _hasPendingTransaction = result.transactions.isNotEmpty;
     });
 
@@ -420,7 +482,7 @@ class _WidgetVoiceOverlayScreenState extends State<WidgetVoiceOverlayScreen>
                               Expanded(
                                 flex: 2,
                                 child: ElevatedButton.icon(
-                                  onPressed: _closeOverlay,
+                                  onPressed: _confirmTransactions,
                                   icon: const Icon(
                                     Icons.check_circle_rounded,
                                     size: 18,

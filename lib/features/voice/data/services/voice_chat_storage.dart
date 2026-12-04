@@ -27,6 +27,9 @@ class VoiceChatStorage {
   Future<List<VoiceChatMessage>> loadMessages() async {
     try {
       final prefs = await _getPrefs();
+      if (_prefsOverride == null) {
+        await prefs.reload();
+      }
       final raw = prefs.getString(_messagesKey);
       if (raw == null || raw.trim().isEmpty) return [];
 
