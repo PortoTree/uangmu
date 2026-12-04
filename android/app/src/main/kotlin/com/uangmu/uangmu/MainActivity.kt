@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
+import android.app.Activity
+import android.app.KeyguardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -14,6 +16,9 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val channelName = "com.uangmu.uangmu/notifications"
     private val widgetChannelName = "com.uangmu.uangmu/widget"
+    private val securityChannelName = "com.uangmu.uangmu/security"
+    private val requestDeviceAuth = 7001
+    private var pendingAuthResult: MethodChannel.Result? = null
     private var widgetChannel: MethodChannel? = null
     private var pendingWidgetAction: String? = null
 
@@ -112,6 +117,36 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, securityChannelName)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "authenticateDevice") {
+                    val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+                    @Suppress("DEPRECATION")
+                    val intent = keyguard.createConfirmDeviceCredentialIntent(
+                        "Verifikasi +UangMu",
+                        "Gunakan sidik jari atau kunci layar HP untuk mereset PIN"
+                    )
+                    if (intent != null) {
+                        pendingAuthResult = result
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(intent, requestDeviceAuth)
+                    } else {
+                        result.success(false)
+                    }
+                } else {
+                    result.notImplemented()
+                }
+            }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == requestDeviceAuth) {
+            pendingAuthResult?.success(resultCode == Activity.RESULT_OK)
+            pendingAuthResult = null
+        }
     }
 
     private fun scheduleAlarm(

@@ -24,6 +24,8 @@ import 'features/voice/data/services/gemini_voice_service.dart';
 import 'features/voice/data/services/audio_recording_service.dart';
 import 'features/voice/presentation/bloc/voice_bloc.dart';
 import 'core/theme/app_colors.dart';
+import 'features/auth/data/pin_lock_storage.dart';
+import 'features/auth/presentation/pin_lock_screen.dart';
 import 'features/navigation/presentation/main_nav_screen.dart';
 import 'features/voice/presentation/widgets/widget_voice_overlay_screen.dart';
 
@@ -57,6 +59,7 @@ void main() async {
     geminiVoiceService: geminiVoiceService,
     audioRecordingService: audioRecordingService,
     marketRepository: marketRepository,
+    enablePinLock: true,
   ));
 }
 
@@ -68,6 +71,7 @@ class UangMuApp extends StatelessWidget {
   final GeminiVoiceService geminiVoiceService;
   final AudioRecordingService audioRecordingService;
   final MarketRepository? marketRepository;
+  final bool enablePinLock;
 
   const UangMuApp({
     super.key,
@@ -78,6 +82,7 @@ class UangMuApp extends StatelessWidget {
     required this.geminiVoiceService,
     required this.audioRecordingService,
     this.marketRepository,
+    this.enablePinLock = false,
   });
 
   @override
@@ -152,9 +157,59 @@ class UangMuApp extends StatelessWidget {
           },
           home: WidgetsBinding.instance.platformDispatcher.defaultRouteName == '/widget-voice'
               ? const WidgetVoiceOverlayScreen()
-              : MainNavigationScreen(settingsRepository: settingsRepository),
+              : (enablePinLock
+                  ? _PinGateWrapper(settingsRepository: settingsRepository)
+                  : MainNavigationScreen(settingsRepository: settingsRepository)),
         ),
       ),
+    );
+  }
+}
+
+class _PinGateWrapper extends StatefulWidget {
+  final SettingsRepository settingsRepository;
+
+  const _PinGateWrapper({required this.settingsRepository});
+
+  @override
+  State<_PinGateWrapper> createState() => _PinGateWrapperState();
+}
+
+class _PinGateWrapperState extends State<_PinGateWrapper> {
+  final _storage = const PinLockStorage();
+  bool? _hasPin;
+  bool _unlocked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkPin();
+  }
+
+  Future<void> _checkPin() async {
+    final hasPin = await _storage.hasPin();
+    if (mounted) {
+      setState(() => _hasPin = hasPin);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_unlocked) {
+      return MainNavigationScreen(settingsRepository: widget.settingsRepository);
+    }
+    if (_hasPin == null) {
+      return const Scaffold(
+        backgroundColor: Colors.white,
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    return PinLockScreen(
+      isSetupMode: !_hasPin!,
+      storage: _storage,
+      onUnlocked: () {
+        if (mounted) setState(() => _unlocked = true);
+      },
     );
   }
 }
