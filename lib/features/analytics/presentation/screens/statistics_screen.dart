@@ -123,6 +123,157 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
+  void _showCategoryPopup(
+    BuildContext context, {
+    required String categoryName,
+    required double amount,
+    required double totalExpense,
+    required List<TransactionModel> expenseTransactions,
+    required Color accentColor,
+  }) {
+    final matchingTxs = expenseTransactions
+        .where((tx) => (tx.category?.name ?? 'Lain-lain') == categoryName)
+        .toList();
+    final percentage =
+        totalExpense > 0 ? ((amount / totalExpense) * 100).toStringAsFixed(1) : '0.0';
+
+    SmoothModal.showSmoothDialog(
+      context: context,
+      builder: (dialogCtx) => Dialog(
+        key: const ValueKey('statistics_category_popup'),
+        backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: accentColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      categoryName,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(dialogCtx).pop(),
+                    icon: const Icon(Icons.close_rounded, size: 20, color: AppColors.textSecondary),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: accentColor.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: accentColor.withValues(alpha: 0.2)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      CurrencyFormatter.format(amount),
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: accentColor,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '$percentage% dari total pengeluaran • ${matchingTxs.length} transaksi',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (matchingTxs.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                const Text(
+                  'Transaksi Terbaru',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ...matchingTxs.take(4).map((tx) {
+                  final title = tx.notes?.isNotEmpty == true ? tx.notes! : categoryName;
+                  final dateStr = DateFormat('dd MMM').format(tx.transactionDate);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textPrimary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                '${tx.wallet?.name ?? "Dompet"} • $dateStr',
+                                style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          CurrencyFormatter.format(tx.amount),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.danger,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showTransactionDetail(BuildContext context, TransactionModel tx) {
     final isTransfer = tx.isTransfer;
     final isExpense = tx.isExpense;
@@ -420,15 +571,20 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'Statistik & Analisis',
-                          style: TextStyle(
-                            color: AppColors.textPrimary,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 20,
-                            letterSpacing: -0.3,
+                        const Expanded(
+                          child: Text(
+                            'Statistik & Analisis',
+                            style: TextStyle(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 20,
+                              letterSpacing: -0.3,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        const SizedBox(width: 8),
                         _buildCategoryCircleButton(context),
                       ],
                     ),
@@ -446,15 +602,29 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                         PieChartData(
                           pieTouchData: PieTouchData(
                             touchCallback: (event, pieTouchResponse) {
-                              setState(() {
-                                if (!event.isInterestedForInteractions ||
-                                    pieTouchResponse == null ||
-                                    pieTouchResponse.touchedSection == null) {
-                                  _touchedSectionIndex = -1;
-                                  return;
+                              if (!event.isInterestedForInteractions ||
+                                  pieTouchResponse == null ||
+                                  pieTouchResponse.touchedSection == null) {
+                                if (event is! FlTapUpEvent) {
+                                  setState(() => _touchedSectionIndex = -1);
                                 }
-                                _touchedSectionIndex = pieTouchResponse.touchedSection!.touchedSectionIndex;
-                              });
+                                return;
+                              }
+                              final idx = pieTouchResponse.touchedSection!.touchedSectionIndex;
+                              setState(() => _touchedSectionIndex = idx);
+                              if (event is FlTapUpEvent &&
+                                  idx >= 0 &&
+                                  idx < sortedCategories.length) {
+                                final cat = sortedCategories[idx];
+                                _showCategoryPopup(
+                                  context,
+                                  categoryName: cat.key,
+                                  amount: cat.value,
+                                  totalExpense: totalExpense,
+                                  expenseTransactions: expenseTransactions,
+                                  accentColor: _chartColors[idx % _chartColors.length],
+                                );
+                              }
                             },
                           ),
                           borderData: FlBorderData(show: false),
@@ -521,62 +691,85 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
                     // Floating Insight Tooltip Card
                     if (sortedCategories.isNotEmpty)
-                      Positioned(
-                        top: 4,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(18),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.08),
-                                blurRadius: 16,
-                                offset: const Offset(0, 4),
+                      Builder(
+                        builder: (insightCtx) {
+                          final activeIdx = (_touchedSectionIndex >= 0 &&
+                                  _touchedSectionIndex < sortedCategories.length)
+                              ? _touchedSectionIndex
+                              : 0;
+                          final activeCat = sortedCategories[activeIdx];
+                          final activePct =
+                              ((activeCat.value / (totalExpense > 0 ? totalExpense : 1)) * 100)
+                                  .toInt();
+
+                          return Positioned(
+                            top: 4,
+                            child: GestureDetector(
+                              onTap: () => _showCategoryPopup(
+                                context,
+                                categoryName: activeCat.key,
+                                amount: activeCat.value,
+                                totalExpense: totalExpense,
+                                expenseTransactions: expenseTransactions,
+                                accentColor: _chartColors[activeIdx % _chartColors.length],
                               ),
-                            ],
-                            border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(6),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                                 decoration: BoxDecoration(
-                                  color: AppColors.primaryLight,
-                                  borderRadius: BorderRadius.circular(10),
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(18),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.08),
+                                      blurRadius: 16,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                  border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
                                 ),
-                                child: const Icon(
-                                  Icons.insights_rounded,
-                                  color: AppColors.primaryDark,
-                                  size: 16,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(6),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primaryLight,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: const Icon(
+                                        Icons.insights_rounded,
+                                        color: AppColors.primaryDark,
+                                        size: 16,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          'Pengeluaran: ${activeCat.key}',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 12,
+                                            color: AppColors.textPrimary,
+                                          ),
+                                        ),
+                                        Text(
+                                          '$activePct% dari total pengeluaranmu',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: AppColors.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
                               ),
-                              const SizedBox(width: 10),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    'Pengeluaran: ${sortedCategories.first.key}',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                  ),
-                                  Text(
-                                    '${((sortedCategories.first.value / (totalExpense > 0 ? totalExpense : 1)) * 100).toInt()}% dari total pengeluaranmu',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
+                            ),
+                          );
+                        },
                       ),
                   ],
                 ),
@@ -631,7 +824,20 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                             final percentage = ((cat.value / (totalExpense > 0 ? totalExpense : 1)) * 100).toStringAsFixed(1);
                             final color = _chartColors[index % _chartColors.length];
 
-                            return Container(
+                            return GestureDetector(
+                              key: ValueKey('top_mover_card_${cat.key}'),
+                              onTap: () {
+                                setState(() => _touchedSectionIndex = index);
+                                _showCategoryPopup(
+                                  context,
+                                  categoryName: cat.key,
+                                  amount: cat.value,
+                                  totalExpense: totalExpense,
+                                  expenseTransactions: expenseTransactions,
+                                  accentColor: color,
+                                );
+                              },
+                              child: Container(
                               width: 150,
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
@@ -694,14 +900,19 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                                   Row(
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Text(
-                                        CurrencyFormatter.format(cat.value),
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 12,
-                                          color: AppColors.textPrimary,
+                                      Expanded(
+                                        child: Text(
+                                          CurrencyFormatter.format(cat.value),
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 12,
+                                            color: AppColors.textPrimary,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
+                                      const SizedBox(width: 4),
                                       Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                         decoration: BoxDecoration(
@@ -721,6 +932,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                                   ),
                                 ],
                               ),
+                            ),
                             );
                           },
                         ),
@@ -734,15 +946,20 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Semua Riwayat',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
-                          color: AppColors.textPrimary,
+                      const Expanded(
+                        child: Text(
+                          'Semua Riwayat',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.5,
+                            color: AppColors.textPrimary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(

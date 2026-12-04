@@ -28,7 +28,28 @@ import 'package:uangmu/features/voice/presentation/widgets/voice_visual_cards.da
 import 'package:uangmu/features/wallet/data/repositories/wallet_repository_impl.dart';
 import 'package:uangmu/features/wallet/presentation/bloc/wallet_bloc.dart';
 import 'package:uangmu/features/wallet/presentation/bloc/wallet_event.dart';
+import 'package:uangmu/features/investment/presentation/screens/investment_screen.dart';
+import 'package:uangmu/features/market/domain/models/market_asset.dart';
+import 'package:uangmu/features/market/domain/repositories/market_repository.dart';
+import 'package:uangmu/features/market/presentation/bloc/market_bloc.dart';
+import 'package:uangmu/features/reminder/presentation/screens/reminder_screen.dart';
+import 'package:uangmu/features/voice/domain/models/voice_chat_message.dart';
 import 'package:uangmu/main.dart';
+
+class _FakeMarketRepository implements MarketRepository {
+  @override
+  Future<List<MarketAsset>> getMarketHighlights() async => const [];
+
+  @override
+  Future<List<MarketAsset>> getAllAssets() async => const [];
+
+  @override
+  Future<List<MarketAsset>> getAssetsByCategory(MarketCategory category) async => const [];
+
+  @override
+  Future<MarketAsset?> getAssetDetail(String symbol, {MarketTimeRange range = MarketTimeRange.oneDay}) async =>
+      null;
+}
 
 class _FakeAudioService implements AudioRecordingService {
   @override
@@ -864,6 +885,184 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(VoiceAssistantBottomSheet), findsOneWidget);
     expect(find.text('Total saldo kamu saat ini Rp 600.000 di SeaBank.'), findsOneWidget);
+
+    await db.close();
+  });
+
+  testWidgets('Voice chat auto-scrolls to latest bottom message when opened with existing history', (tester) async {
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({
+      'byok_enabled': 'true',
+      'gemini_api_key': 'FAKE_KEY',
+    });
+
+    const chatStorage = VoiceChatStorage();
+    final history = <VoiceChatMessage>[
+      for (int i = 1; i <= 16; i++)
+        VoiceChatMessage(
+          id: 'hist_$i',
+          role: i.isOdd ? VoiceChatRole.user : VoiceChatRole.ai,
+          text: i == 1
+              ? 'Pesan lama #1'
+              : (i == 16
+                  ? 'Pesan terbaru #16'
+                  : 'Isi riwayat obrolan panjang ke-$i untuk mengisi ruang layar obrolan agar bisa discroll penuh.'),
+        ),
+    ];
+    await chatStorage.saveMessages(history);
+
+    final db = AppDatabase(NativeDatabase.memory());
+    final walletRepo = WalletRepositoryImpl(database: db);
+    final categoryRepo = CategoryRepositoryImpl(database: db);
+    final txRepo = TransactionRepositoryImpl(database: db);
+    final settingsRepo = SettingsRepositoryImpl();
+    await categoryRepo.initDefaultCategories();
+
+    final voiceBloc = VoiceBloc(
+      recordingService: _FakeAudioService(),
+      geminiVoiceService: _FakeGeminiVoiceService(
+        settingsRepository: settingsRepo,
+        parsingService: VoiceParsingService(),
+      ),
+      transactionRepository: txRepo,
+    );
+    final walletBloc = WalletBloc(walletRepository: walletRepo)..add(const LoadWalletsEvent());
+    final txBloc = TransactionBloc(
+      transactionRepository: txRepo,
+      categoryRepository: categoryRepo,
+    )..add(const LoadTransactionsEvent());
+
+    await tester.pumpWidget(
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<CategoryRepository>.value(value: categoryRepo),
+          RepositoryProvider<TransactionRepository>.value(value: txRepo),
+        ],
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: walletBloc),
+            BlocProvider.value(value: txBloc),
+            BlocProvider.value(value: voiceBloc),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: VoiceAssistantBottomSheet(
+                settingsRepository: settingsRepo,
+                chatStorage: chatStorage,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pesan terbaru #16'), findsOneWidget);
+    final latestRect = tester.getRect(find.text('Pesan terbaru #16'));
+    expect(latestRect.bottom, lessThanOrEqualTo(720));
+    expect(latestRect.top, greaterThanOrEqualTo(0));
+    expect(find.text('Pesan lama #1'), findsNothing);
+
+    await db.close();
+  });
+
+  testWidgets('Floating greeting bubble, empty Pengingat, Pasar label without Target Saya, and Statistics category popup', (tester) async {
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+
+    final db = AppDatabase(NativeDatabase.memory());
+    final walletRepo = WalletRepositoryImpl(database: db);
+    final categoryRepo = CategoryRepositoryImpl(database: db);
+    final txRepo = TransactionRepositoryImpl(database: db);
+    final settingsRepo = SettingsRepositoryImpl();
+    await categoryRepo.initDefaultCategories();
+    await walletRepo.createWallet(name: 'BCA', type: 'bank', initialBalance: 500000);
+    final bca = (await walletRepo.getWallets()).first;
+    await txRepo.createTransaction(
+      walletId: bca.id,
+      categoryId: 'cat_makanan',
+      type: 'expense',
+      amount: 45000,
+      notes: 'Bakso Malang',
+      transactionDate: DateTime(2026, 12, 4),
+    );
+
+    // 1. Floating greeting bubble on MainNavigationScreen appears and closes on X
+    await tester.pumpWidget(
+      UangMuApp(
+        walletRepository: walletRepo,
+        categoryRepository: categoryRepo,
+        transactionRepository: txRepo,
+        settingsRepository: settingsRepo,
+        geminiVoiceService: _FakeGeminiVoiceService(
+          settingsRepository: settingsRepo,
+          parsingService: VoiceParsingService(),
+        ),
+        audioRecordingService: _FakeAudioService(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('assistant_greeting_bubble')), findsOneWidget);
+    expect(find.text('Hai, aku asisten keuanganmu'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('assistant_greeting_close_button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('assistant_greeting_bubble')), findsNothing);
+
+    // 2. StatisticsScreen card tap shows category popup
+    await tester.tap(find.text('Statistik'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('top_mover_card_Makanan & Minuman')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('statistics_category_popup')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('statistics_category_popup')),
+        matching: find.text('Bakso Malang'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('statistics_category_popup')),
+        matching: find.byIcon(Icons.close_rounded),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 3. ReminderScreen starts empty without dummy items
+    await tester.pumpWidget(
+      const MaterialApp(home: ReminderScreen()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('reminders_empty_state')), findsOneWidget);
+    expect(find.text('Tagihan Listrik PLN'), findsNothing);
+
+    // 4. InvestmentScreen shows "Pasar" and removes "Target Saya"
+    final marketRepo = _FakeMarketRepository();
+    await tester.pumpWidget(
+      RepositoryProvider<MarketRepository>.value(
+        value: marketRepo,
+        child: BlocProvider(
+          create: (_) => MarketBloc(repository: marketRepo),
+          child: const MaterialApp(home: InvestmentScreen()),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Pasar'), findsOneWidget);
+    expect(find.text('Pasar & Investasi'), findsNothing);
+    expect(find.text('Target Saya'), findsNothing);
 
     await db.close();
   });

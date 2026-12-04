@@ -190,15 +190,19 @@ class _MarketMonitorScreenState extends State<MarketMonitorScreen> {
                 ),
               ),
               const SizedBox(width: 6),
-              const Text(
-                'Harga Pasar Realtime',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF10B981),
+              const Expanded(
+                child: Text(
+                  'Harga Pasar Realtime',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF10B981),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               const Text(
                 'IDX • Kurs Valas',
                 style: TextStyle(

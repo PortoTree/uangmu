@@ -167,7 +167,7 @@ class MenuScreen extends StatelessWidget {
               context: context,
               icon: Icons.trending_up_rounded,
               iconColor: const Color(0xFF10B981),
-              title: 'Investasi',
+              title: 'Pasar',
               description: 'Pantau harga saham & kurs valuta terkini',
               onTap: () {
                 Navigator.of(context).push(

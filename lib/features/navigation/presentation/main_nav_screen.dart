@@ -42,6 +42,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   bool _isBalanceHidden = false;
   Offset? _assistantOffset;
   bool _isVoiceSheetOpen = false;
+  bool _showAssistantGreeting = true;
   OverlayEntry? _aiToastEntry;
   Timer? _aiToastTimer;
 
@@ -203,9 +204,13 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     HapticFeedback.lightImpact();
     _dismissAiToast();
     if (mounted) {
-      setState(() => _isVoiceSheetOpen = true);
+      setState(() {
+        _isVoiceSheetOpen = true;
+        _showAssistantGreeting = false;
+      });
     } else {
       _isVoiceSheetOpen = true;
+      _showAssistantGreeting = false;
     }
 
     await SmoothModal.showSmoothBottomSheet(
@@ -316,7 +321,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     );
   }
 
-  Widget _buildFloatingAssistant(BoxConstraints constraints) {
+  List<Widget> _buildFloatingAssistantWidgets(BoxConstraints constraints) {
     const double buttonSize = 64.0;
     final mediaPadding = MediaQuery.of(context).padding;
 
@@ -335,58 +340,133 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             _assistantOffset!.dy.clamp(minY, maxY),
           );
 
-    return Positioned(
-      left: currentOffset.dx,
-      top: currentOffset.dy,
-      child: GestureDetector(
-        key: const ValueKey('floating_ai_assistant_button'),
-        behavior: HitTestBehavior.opaque,
-        onPanUpdate: (details) {
-          setState(() {
-            final base = _assistantOffset ?? currentOffset;
-            _assistantOffset = Offset(
-              (base.dx + details.delta.dx).clamp(minX, maxX),
-              (base.dy + details.delta.dy).clamp(minY, maxY),
-            );
-          });
-        },
-        onTap: () => _openVoiceAssistant(mode: 'voice'),
-        child: SizedBox(
-          width: buttonSize,
-          height: buttonSize,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Positioned(
-                right: 3,
-                bottom: 3,
-                child: Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.22),
-                        blurRadius: 12,
-                        offset: const Offset(0, 5),
-                      ),
-                    ],
+    final bool showBubbleOnLeft = currentOffset.dx > (constraints.maxWidth * 0.42);
+    final double maxBubbleWidth = showBubbleOnLeft
+        ? math.max(120.0, currentOffset.dx - 20.0)
+        : math.max(120.0, constraints.maxWidth - (currentOffset.dx + buttonSize) - 20.0);
+
+    return [
+      if (_showAssistantGreeting)
+        Positioned(
+          top: currentOffset.dy + 10,
+          right: showBubbleOnLeft ? (constraints.maxWidth - currentOffset.dx + 8) : null,
+          left: showBubbleOnLeft ? null : (currentOffset.dx + buttonSize + 8),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: math.min(220.0, maxBubbleWidth)),
+            child: Material(
+              key: const ValueKey('assistant_greeting_bubble'),
+              color: Colors.transparent,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.only(
+                    topLeft: const Radius.circular(16),
+                    topRight: const Radius.circular(16),
+                    bottomLeft: Radius.circular(showBubbleOnLeft ? 16 : 4),
+                    bottomRight: Radius.circular(showBubbleOnLeft ? 4 : 16),
                   ),
+                  border: Border.all(color: AppColors.primaryLight),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.12),
+                      blurRadius: 14,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: GestureDetector(
+                        onTap: () => _openVoiceAssistant(mode: 'voice'),
+                        child: const Text(
+                          'Hai, aku asisten keuanganmu',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                            height: 1.25,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    GestureDetector(
+                      key: const ValueKey('assistant_greeting_close_button'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        setState(() => _showAssistantGreeting = false);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: 14,
+                          color: Colors.grey.shade500,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Image.asset(
-                'assets/images/asisten.webp',
-                width: buttonSize,
-                height: buttonSize,
-                fit: BoxFit.contain,
-                cacheWidth: 180,
-              ),
-            ],
+            ),
+          ),
+        ),
+      Positioned(
+        left: currentOffset.dx,
+        top: currentOffset.dy,
+        child: GestureDetector(
+          key: const ValueKey('floating_ai_assistant_button'),
+          behavior: HitTestBehavior.opaque,
+          onPanUpdate: (details) {
+            setState(() {
+              final base = _assistantOffset ?? currentOffset;
+              _assistantOffset = Offset(
+                (base.dx + details.delta.dx).clamp(minX, maxX),
+                (base.dy + details.delta.dy).clamp(minY, maxY),
+              );
+            });
+          },
+          onTap: () => _openVoiceAssistant(mode: 'voice'),
+          child: SizedBox(
+            width: buttonSize,
+            height: buttonSize,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned(
+                  right: 3,
+                  bottom: 3,
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.22),
+                          blurRadius: 12,
+                          offset: const Offset(0, 5),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Image.asset(
+                  'assets/images/asisten.webp',
+                  width: buttonSize,
+                  height: buttonSize,
+                  fit: BoxFit.contain,
+                  cacheWidth: 180,
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    );
+    ];
   }
 
   PreferredSizeWidget _buildPersistentHeader(BuildContext context) {
@@ -600,8 +680,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 ),
               ),
 
-              // Draggable Floating AI Assistant Button
-              _buildFloatingAssistant(constraints),
+              // Draggable Floating AI Assistant Button + Greeting Bubble
+              ..._buildFloatingAssistantWidgets(constraints),
             ],
           );
         },

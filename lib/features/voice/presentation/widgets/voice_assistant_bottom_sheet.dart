@@ -184,8 +184,8 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
       }
     });
 
-    if (_hasUserHistory || isProcessingInBg) {
-      _scrollToBottom();
+    if (_hasUserHistory || loadedMessages.isNotEmpty || isProcessingInBg) {
+      _scrollToBottom(6);
     }
   }
 
@@ -219,10 +219,16 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     }
   }
 
-  void _scrollToBottom() {
+  void _scrollToBottom([int retries = 4]) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
-      _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+      final target = _scrollController.position.maxScrollExtent;
+      if ((_scrollController.position.pixels - target).abs() > 1.0) {
+        _scrollController.jumpTo(target);
+      }
+      if (retries > 0) {
+        _scrollToBottom(retries - 1);
+      }
     });
   }
 

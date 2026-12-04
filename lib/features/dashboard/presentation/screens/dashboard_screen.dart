@@ -193,10 +193,10 @@ class DashboardScreen extends StatelessWidget {
       screenBuilder: (_) => const PatunganScreen(),
     ),
     _QuickShortcutItem(
-      keyName: 'investasi',
+      keyName: 'pasar',
       icon: Icons.trending_up_rounded,
       color: const Color(0xFF10B981),
-      label: 'Investasi',
+      label: 'Pasar',
       screenBuilder: (_) => const InvestmentScreen(),
     ),
   ];

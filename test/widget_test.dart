@@ -165,14 +165,14 @@ void main() {
       expect(find.text('Kalkulator'), findsOneWidget);
       expect(find.text('Pengingat'), findsOneWidget);
       expect(find.text('Patungan'), findsOneWidget);
-      expect(find.text('Investasi'), findsOneWidget);
+      expect(find.text('Pasar'), findsOneWidget);
       expect(find.text('Kategori'), findsNothing);
 
       // All 4 menus have red info icon; tapping shows "Coming soon" popup without navigating away
       expect(find.byKey(const ValueKey('menu_info_kalkulator')), findsOneWidget);
       expect(find.byKey(const ValueKey('menu_info_pengingat')), findsOneWidget);
       expect(find.byKey(const ValueKey('menu_info_patungan')), findsOneWidget);
-      expect(find.byKey(const ValueKey('menu_info_investasi')), findsOneWidget);
+      expect(find.byKey(const ValueKey('menu_info_pasar')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('menu_info_kalkulator')));
       await tester.pump();
       expect(find.text('Coming soon'), findsOneWidget);
@@ -217,10 +217,11 @@ void main() {
       await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
       await tester.pumpAndSettle();
 
-      // Switch to Notifikasi tab -> persistent header continues showing total balance
+      // Switch to Notifikasi tab -> persistent header continues showing total balance + clean empty state
       await tester.tap(find.text('Notifikasi'));
       await tester.pumpAndSettle();
       expect(find.text('Pemberitahuan'), findsOneWidget);
+      expect(find.byKey(const ValueKey('notifications_empty_state')), findsOneWidget);
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('persistent_header_container')),
@@ -265,7 +266,7 @@ void main() {
       expect(find.text('Perintah Suara [AI ✨]'), findsNothing);
 
       // Close manual sheet and tap floating AI assistant button -> opens VoiceAssistantBottomSheet with missing API key notice
-      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.tap(find.byIcon(Icons.close_rounded).last);
       await tester.pumpAndSettle();
       await tester.tap(assistantFinder);
       await tester.pumpAndSettle();
