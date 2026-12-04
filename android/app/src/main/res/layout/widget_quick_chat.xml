@@ -61,7 +61,7 @@
                     android:fontFamily="sans-serif"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="Ketuk untuk perintah"
+                    android:text="Bicara dengan asisten sekarang..."
                     android:textColor="#FF334155"
                     android:textSize="11.5sp"
                     android:textStyle="italic" />
