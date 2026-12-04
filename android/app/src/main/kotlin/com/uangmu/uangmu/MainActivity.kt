@@ -13,11 +13,47 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.uangmu.uangmu/notifications"
+    private val widgetChannelName = "com.uangmu.uangmu/widget"
+    private var widgetChannel: MethodChannel? = null
+    private var pendingWidgetAction: String? = null
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        pendingWidgetAction = intent?.getStringExtra("widget_action")
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val action = intent.getStringExtra("widget_action")
+        if (action != null) {
+            pendingWidgetAction = action
+            widgetChannel?.invokeMethod("onWidgetAction", action)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
         ReminderAlarmReceiver.ensureAllChannels(this)
+
+        widgetChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, widgetChannelName).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getInitialWidgetAction" -> {
+                        val action = pendingWidgetAction
+                        pendingWidgetAction = null
+                        result.success(action)
+                    }
+                    "updateWidgetPreview" -> {
+                        val preview = call.argument<String>("preview") ?: ""
+                        UangMuQuickWidgetProvider.savePreviewAndUpdateAll(this@MainActivity, preview)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->

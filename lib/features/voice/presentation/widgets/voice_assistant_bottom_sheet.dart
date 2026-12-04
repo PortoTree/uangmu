@@ -29,12 +29,14 @@ import 'voice_visual_cards.dart';
 class VoiceAssistantBottomSheet extends StatefulWidget {
   final SettingsRepository settingsRepository;
   final String initialMode; // 'voice' or 'text'
+  final bool autoStartRecording;
   final VoiceChatStorage? chatStorage;
 
   const VoiceAssistantBottomSheet({
     super.key,
     required this.settingsRepository,
     this.initialMode = 'voice',
+    this.autoStartRecording = false,
     this.chatStorage,
   });
 
@@ -187,6 +189,10 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     if (widget.initialMode == 'text') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _textFocusNode.requestFocus();
+      });
+    } else if (widget.autoStartRecording && !isProcessingInBg) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _startRecording();
       });
     }
   }

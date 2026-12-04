@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../domain/models/voice_chat_message.dart';
 
 class VoiceChatStorage {
+  static const MethodChannel _widgetChannel = MethodChannel('com.uangmu.uangmu/widget');
   static const String _messagesKey = 'voice_chat_messages_v1';
   static const String _shortcutsKey = 'voice_chat_shortcuts_v1';
   static const String _draftKey = 'voice_chat_draft_v1';
@@ -48,6 +50,17 @@ class VoiceChatStorage {
           .map((m) => m.toJson())
           .toList();
       await prefs.setString(_messagesKey, jsonEncode(persistable));
+
+      final lastText = messages
+          .where((m) => !m.isTyping && m.text.trim().isNotEmpty)
+          .lastOrNull
+          ?.text
+          .trim();
+      if (lastText != null) {
+        _widgetChannel
+            .invokeMethod<void>('updateWidgetPreview', {'preview': lastText})
+            .catchError((_) {});
+      }
     } catch (_) {
       // Ignore storage failures so active chat interaction never crashes.
     }

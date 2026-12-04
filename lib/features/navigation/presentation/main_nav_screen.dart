@@ -43,6 +43,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   final VoiceChatStorage _voiceChatStorage = const VoiceChatStorage();
   final ReminderNotificationService _reminderNotificationService =
       const ReminderNotificationService();
+  static const MethodChannel _widgetChannel = MethodChannel('com.uangmu.uangmu/widget');
   bool _isEvaluatingReminders = false;
   int _currentIndex = 0;
   bool _isBalanceHidden = false;
@@ -58,6 +59,29 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     _loadBalanceVisibility();
     _dashboardScrollController.addListener(_onDashboardScroll);
     _reminderNotificationService.initializeOnAppStart();
+    _initWidgetBridge();
+  }
+
+  Future<void> _initWidgetBridge() async {
+    _widgetChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onWidgetAction' && mounted && !_isVoiceSheetOpen) {
+        final mode = (call.arguments as String?) ?? 'voice';
+        _openVoiceAssistant(mode: mode, autoStartRecording: mode == 'voice');
+      }
+    });
+    try {
+      final initialAction = await _widgetChannel.invokeMethod<String>('getInitialWidgetAction');
+      if (initialAction != null && mounted && !_isVoiceSheetOpen) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_isVoiceSheetOpen) {
+            _openVoiceAssistant(
+              mode: initialAction,
+              autoStartRecording: initialAction == 'voice',
+            );
+          }
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _evaluateSmartReminders() async {
@@ -224,7 +248,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     }
   }
 
-  Future<void> _openVoiceAssistant({String mode = 'voice'}) async {
+  Future<void> _openVoiceAssistant({
+    String mode = 'voice',
+    bool autoStartRecording = false,
+  }) async {
     HapticFeedback.lightImpact();
     _dismissAiToast();
     if (mounted) {
@@ -245,6 +272,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       builder: (_) => VoiceAssistantBottomSheet(
         settingsRepository: widget.settingsRepository,
         initialMode: mode,
+        autoStartRecording: autoStartRecording,
       ),
     );
 
