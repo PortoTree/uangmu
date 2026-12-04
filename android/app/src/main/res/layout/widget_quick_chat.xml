@@ -6,15 +6,20 @@
     android:background="@drawable/widget_bg_card"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingHorizontal="12dp"
-    android:paddingVertical="8dp">
+    android:paddingStart="12dp"
+    android:paddingEnd="0dp"
+    android:paddingTop="0dp"
+    android:paddingBottom="0dp">
 
     <!-- Left Column: Header + Divider + Balance -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:paddingEnd="10dp">
 
         <!-- Top Row: [Logo] + [Asisten UangMu / Ketuk untuk perintah] -->
         <LinearLayout
@@ -104,18 +109,17 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Right: Large Gradient Mic Button -->
+    <!-- Right: Full-Height Edge-to-Edge Gradient Mic Panel -->
     <FrameLayout
         android:id="@+id/widget_voice_button"
-        android:layout_width="60dp"
-        android:layout_height="60dp"
-        android:layout_marginStart="10dp"
+        android:layout_width="72dp"
+        android:layout_height="match_parent"
         android:background="@drawable/widget_mic_pill"
         android:contentDescription="Mulai Bicara">
 
         <ImageView
-            android:layout_width="30dp"
-            android:layout_height="30dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:layout_gravity="center"
             android:contentDescription="Mic"
             android:src="@drawable/ic_widget_mic" />
