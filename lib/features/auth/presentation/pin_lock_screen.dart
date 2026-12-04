@@ -186,19 +186,6 @@ class _PinLockScreenState extends State<PinLockScreen> {
                     _showSecurityQuestionDialog(question);
                   },
                 ),
-              ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0xFFFEE2E2),
-                  child: Icon(Icons.delete_forever_rounded, color: Color(0xFFEF4444)),
-                ),
-                title: const Text('Reset PIN'),
-                subtitle: const Text('Hapus PIN saat ini dan buat baru'),
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  await widget.storage.clearPin();
-                  if (mounted) widget.onUnlocked();
-                },
-              ),
             ],
           ),
         ),

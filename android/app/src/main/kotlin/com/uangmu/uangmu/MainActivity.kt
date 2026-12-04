@@ -60,6 +60,14 @@ class MainActivity : FlutterActivity() {
                         UangMuQuickWidgetProvider.saveBalanceAndUpdateAll(this@MainActivity, balance)
                         result.success(true)
                     }
+                    "getWidgetBalanceHidden" -> {
+                        result.success(UangMuQuickWidgetProvider.isBalanceHidden(this@MainActivity))
+                    }
+                    "setWidgetBalanceHidden" -> {
+                        val hidden = call.argument<Boolean>("hidden") ?: false
+                        UangMuQuickWidgetProvider.setBalanceHiddenAndUpdateAll(this@MainActivity, hidden)
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }

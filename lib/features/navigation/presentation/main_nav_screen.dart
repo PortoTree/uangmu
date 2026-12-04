@@ -142,9 +142,18 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   Future<void> _loadBalanceVisibility() async {
     final prefs = await SharedPreferences.getInstance();
+    bool hidden = prefs.getBool('is_balance_hidden') ?? false;
+    try {
+      final widgetHidden =
+          await _widgetChannel.invokeMethod<bool>('getWidgetBalanceHidden');
+      if (widgetHidden != null) {
+        hidden = widgetHidden;
+        await prefs.setBool('is_balance_hidden', hidden);
+      }
+    } catch (_) {}
     if (mounted) {
       setState(() {
-        _isBalanceHidden = prefs.getBool('is_balance_hidden') ?? false;
+        _isBalanceHidden = hidden;
       });
     }
   }
@@ -156,6 +165,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       _isBalanceHidden = !_isBalanceHidden;
     });
     await prefs.setBool('is_balance_hidden', _isBalanceHidden);
+    _widgetChannel
+        .invokeMethod<void>('setWidgetBalanceHidden', {'hidden': _isBalanceHidden})
+        .catchError((_) {});
   }
 
   void _navigateToHome() {

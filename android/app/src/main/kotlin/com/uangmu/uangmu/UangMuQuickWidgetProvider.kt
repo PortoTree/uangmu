@@ -55,6 +55,17 @@ class UangMuQuickWidgetProvider : AppWidgetProvider() {
             updateAll(context)
         }
 
+        fun isBalanceHidden(context: Context): Boolean {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            return prefs.getBoolean(KEY_BALANCE_HIDDEN, false)
+        }
+
+        fun setBalanceHiddenAndUpdateAll(context: Context, hidden: Boolean) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putBoolean(KEY_BALANCE_HIDDEN, hidden).apply()
+            updateAll(context)
+        }
+
         private fun updateAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, UangMuQuickWidgetProvider::class.java)

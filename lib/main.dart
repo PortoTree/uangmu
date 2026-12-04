@@ -175,21 +175,50 @@ class _PinGateWrapper extends StatefulWidget {
   State<_PinGateWrapper> createState() => _PinGateWrapperState();
 }
 
-class _PinGateWrapperState extends State<_PinGateWrapper> {
+class _PinGateWrapperState extends State<_PinGateWrapper>
+    with SingleTickerProviderStateMixin {
   final _storage = const PinLockStorage();
   bool? _hasPin;
   bool _unlocked = false;
+  bool _splashDone = false;
+  late final AnimationController _splashController;
+  late final Animation<double> _fadeAnim;
+  late final Animation<double> _scaleAnim;
 
   @override
   void initState() {
     super.initState();
-    _checkPin();
+    _splashController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+    _fadeAnim = CurvedAnimation(
+      parent: _splashController,
+      curve: Curves.easeOut,
+    );
+    _scaleAnim = Tween<double>(begin: 0.85, end: 1.0).animate(
+      CurvedAnimation(parent: _splashController, curve: Curves.easeOutBack),
+    );
+    _splashController.forward();
+    _initGate();
   }
 
-  Future<void> _checkPin() async {
-    final hasPin = await _storage.hasPin();
+  @override
+  void dispose() {
+    _splashController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _initGate() async {
+    final results = await Future.wait([
+      _storage.hasPin(),
+      Future.delayed(const Duration(milliseconds: 1300)),
+    ]);
     if (mounted) {
-      setState(() => _hasPin = hasPin);
+      setState(() {
+        _hasPin = results[0] as bool;
+        _splashDone = true;
+      });
     }
   }
 
@@ -198,10 +227,70 @@ class _PinGateWrapperState extends State<_PinGateWrapper> {
     if (_unlocked) {
       return MainNavigationScreen(settingsRepository: widget.settingsRepository);
     }
-    if (_hasPin == null) {
-      return const Scaffold(
-        backgroundColor: Colors.white,
-        body: Center(child: CircularProgressIndicator()),
+    if (!_splashDone || _hasPin == null) {
+      return Scaffold(
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color(0xFF0EA5E9),
+                Color(0xFF0284C7),
+                Color(0xFF0F172A),
+              ],
+            ),
+          ),
+          child: Center(
+            child: FadeTransition(
+              opacity: _fadeAnim,
+              child: ScaleTransition(
+                scale: _scaleAnim,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 84,
+                      height: 84,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.28),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.account_balance_wallet_rounded,
+                        color: Colors.white,
+                        size: 44,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      '+UangMu',
+                      style: GoogleFonts.plusJakartaSans(
+                        color: Colors.white,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Asisten Keuangan Cerdas',
+                      style: GoogleFonts.plusJakartaSans(
+                        color: Colors.white.withValues(alpha: 0.8),
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       );
     }
     return PinLockScreen(
