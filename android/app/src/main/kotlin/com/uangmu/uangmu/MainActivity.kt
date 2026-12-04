@@ -50,6 +50,11 @@ class MainActivity : FlutterActivity() {
                         UangMuQuickWidgetProvider.savePreviewAndUpdateAll(this@MainActivity, preview)
                         result.success(true)
                     }
+                    "updateWidgetBalance" -> {
+                        val balance = call.argument<String>("balance") ?: "Rp. 0"
+                        UangMuQuickWidgetProvider.saveBalanceAndUpdateAll(this@MainActivity, balance)
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }

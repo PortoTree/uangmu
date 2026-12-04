@@ -32,6 +32,11 @@ class WidgetVoiceOverlayActivity : FlutterActivity() {
                     UangMuQuickWidgetProvider.savePreviewAndUpdateAll(this, preview)
                     result.success(null)
                 }
+                "updateWidgetBalance" -> {
+                    val balance = call.argument<String>("balance") ?: "Rp. 0"
+                    UangMuQuickWidgetProvider.saveBalanceAndUpdateAll(this, balance)
+                    result.success(null)
+                }
                 "closeOverlay" -> {
                     finish()
                     @Suppress("DEPRECATION")

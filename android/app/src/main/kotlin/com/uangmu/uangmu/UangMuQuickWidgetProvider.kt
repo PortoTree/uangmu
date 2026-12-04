@@ -19,14 +19,43 @@ class UangMuQuickWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_TOGGLE_BALANCE) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val currentHidden = prefs.getBoolean(KEY_BALANCE_HIDDEN, false)
+            prefs.edit().putBoolean(KEY_BALANCE_HIDDEN, !currentHidden).apply()
+
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(
+                ComponentName(context, UangMuQuickWidgetProvider::class.java)
+            )
+            for (id in ids) {
+                updateAppWidget(context, manager, id)
+            }
+        }
+    }
+
     companion object {
         private const val PREFS_NAME = "uangmu_widget_prefs"
         private const val KEY_PREVIEW = "last_chat_preview"
+        private const val KEY_BALANCE = "primary_wallet_balance"
+        private const val KEY_BALANCE_HIDDEN = "balance_hidden"
+        private const val ACTION_TOGGLE_BALANCE = "com.uangmu.uangmu.ACTION_TOGGLE_WIDGET_BALANCE"
 
         fun savePreviewAndUpdateAll(context: Context, preview: String) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             prefs.edit().putString(KEY_PREVIEW, preview).apply()
+            updateAll(context)
+        }
 
+        fun saveBalanceAndUpdateAll(context: Context, balanceText: String) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putString(KEY_BALANCE, balanceText).apply()
+            updateAll(context)
+        }
+
+        private fun updateAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, UangMuQuickWidgetProvider::class.java)
             val ids = manager.getAppWidgetIds(component)
@@ -41,12 +70,31 @@ class UangMuQuickWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int,
         ) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val preview = prefs.getString(KEY_PREVIEW, null)
+            val balanceText = prefs.getString(KEY_BALANCE, null)
                 ?.takeIf { it.isNotBlank() }
-                ?: "Ketuk untuk langsung catat dengan suara"
+                ?: "Rp. 0"
+            val isHidden = prefs.getBoolean(KEY_BALANCE_HIDDEN, false)
 
             val views = RemoteViews(context.packageName, R.layout.widget_quick_chat)
-            views.setTextViewText(R.id.widget_last_message, preview)
+            views.setTextViewText(
+                R.id.widget_balance_text,
+                if (isHidden) "Rp. ••••••••" else balanceText
+            )
+            views.setImageViewResource(
+                R.id.widget_eye_button,
+                if (isHidden) R.drawable.ic_widget_eye_off else R.drawable.ic_widget_eye_on
+            )
+
+            val toggleIntent = Intent(context, UangMuQuickWidgetProvider::class.java).apply {
+                action = ACTION_TOGGLE_BALANCE
+            }
+            val togglePendingIntent = PendingIntent.getBroadcast(
+                context,
+                appWidgetId + 1000,
+                toggleIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_eye_button, togglePendingIntent)
 
             val launchIntent = Intent(context, WidgetVoiceOverlayActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -54,13 +102,12 @@ class UangMuQuickWidgetProvider : AppWidgetProvider() {
             }
             val pendingIntent = PendingIntent.getActivity(
                 context,
-                7701,
+                appWidgetId,
                 launchIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-
-            views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
             views.setOnClickPendingIntent(R.id.widget_voice_button, pendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }

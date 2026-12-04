@@ -60,6 +60,24 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     _dashboardScrollController.addListener(_onDashboardScroll);
     _reminderNotificationService.initializeOnAppStart();
     _initWidgetBridge();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final walletBloc = context.read<WalletBloc>();
+      _syncPrimaryWalletBalanceToWidget(walletBloc.state.wallets);
+      walletBloc.stream.listen((state) {
+        if (mounted) {
+          _syncPrimaryWalletBalanceToWidget(state.wallets);
+        }
+      });
+    });
+  }
+
+  void _syncPrimaryWalletBalanceToWidget(List<dynamic> wallets) {
+    final balance = wallets.isNotEmpty ? (wallets.first.balance as num).toDouble() : 0.0;
+    final formatted = CurrencyFormatter.format(balance).replaceFirst('Rp ', 'Rp. ');
+    _widgetChannel
+        .invokeMethod<void>('updateWidgetBalance', {'balance': formatted})
+        .catchError((_) {});
   }
 
   Future<void> _initWidgetBridge() async {
