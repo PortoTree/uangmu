@@ -17,6 +17,7 @@ import 'package:uangmu/features/voice/presentation/widgets/voice_assistant_botto
 class _FakeSettingsRepository implements SettingsRepository {
   String? _apiKey;
   bool _byokEnabled;
+  bool _autoConfirmEnabled = false;
   AiPersona _persona;
 
   _FakeSettingsRepository({
@@ -46,7 +47,14 @@ class _FakeSettingsRepository implements SettingsRepository {
   Future<AiPersona> getAiPersona() async => _persona;
 
   @override
+  Future<bool> isAutoConfirmEnabled() async => _autoConfirmEnabled;
+
+  @override
   Future<void> setAiPersona(AiPersona persona) async => _persona = persona;
+
+  @override
+  Future<void> setAutoConfirmEnabled(bool enabled) async =>
+      _autoConfirmEnabled = enabled;
 }
 
 class _FakeCategoryRepository implements CategoryRepository {

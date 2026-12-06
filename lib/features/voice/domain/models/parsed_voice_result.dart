@@ -14,6 +14,12 @@ enum VoiceIntent {
   editTransaction,
   deleteTransaction,
   createReminder,
+  editReminder,
+  deleteReminder,
+  createWallet,
+  editWallet,
+  deleteWallet,
+  manageCategory,
   unknown,
 }
 
@@ -497,6 +503,114 @@ class ParsedReminderDraft {
   }
 }
 
+class ParsedWalletAction {
+  final String action; // create | edit | delete
+  final String? walletHint;
+  final String? resolvedWalletId;
+  final String? resolvedWalletName;
+  final String? name;
+  final String? type;
+  final double? balance;
+  final bool? isDefault;
+
+  const ParsedWalletAction({
+    required this.action,
+    this.walletHint,
+    this.resolvedWalletId,
+    this.resolvedWalletName,
+    this.name,
+    this.type,
+    this.balance,
+    this.isDefault,
+  });
+
+  Map<String, dynamic> toJson() {
+    return {
+      'action': action,
+      'walletHint': walletHint,
+      'resolvedWalletId': resolvedWalletId,
+      'resolvedWalletName': resolvedWalletName,
+      'name': name,
+      'type': type,
+      'balance': balance,
+      'isDefault': isDefault,
+    };
+  }
+
+  factory ParsedWalletAction.fromJson(Map<String, dynamic> json) {
+    return ParsedWalletAction(
+      action: (json['action'] as String?) ?? 'create',
+      walletHint: json['walletHint'] as String?,
+      resolvedWalletId: json['resolvedWalletId'] as String?,
+      resolvedWalletName: json['resolvedWalletName'] as String?,
+      name: json['name'] as String?,
+      type: json['type'] as String?,
+      balance: _asDouble(json['balance']),
+      isDefault: json['isDefault'] as bool? ?? json['is_default'] as bool?,
+    );
+  }
+}
+
+class ParsedCategoryAction {
+  final String action; // create | edit | delete
+  final String target; // category | rule
+  final String type; // expense | income
+  final String? categoryHint;
+  final String? resolvedCategoryId;
+  final String? ruleHint;
+  final String? resolvedRuleId;
+  final String? name;
+  final String? label;
+  final double nominal;
+  final String period;
+
+  const ParsedCategoryAction({
+    required this.action,
+    required this.target,
+    required this.type,
+    this.categoryHint,
+    this.resolvedCategoryId,
+    this.ruleHint,
+    this.resolvedRuleId,
+    this.name,
+    this.label,
+    this.nominal = 0,
+    this.period = 'monthly',
+  });
+
+  Map<String, dynamic> toJson() {
+    return {
+      'action': action,
+      'target': target,
+      'type': type,
+      'category_hint': categoryHint,
+      'resolvedCategoryId': resolvedCategoryId,
+      'rule_hint': ruleHint,
+      'resolvedRuleId': resolvedRuleId,
+      'name': name,
+      'label': label,
+      'nominal': nominal,
+      'period': period,
+    };
+  }
+
+  factory ParsedCategoryAction.fromJson(Map<String, dynamic> json) {
+    return ParsedCategoryAction(
+      action: (json['action'] as String? ?? 'create').trim().toLowerCase(),
+      target: (json['target'] as String? ?? 'rule').trim().toLowerCase(),
+      type: (json['type'] as String? ?? 'expense').trim().toLowerCase(),
+      categoryHint: json['category_hint'] as String? ?? json['categoryHint'] as String?,
+      resolvedCategoryId: json['resolvedCategoryId'] as String?,
+      ruleHint: json['rule_hint'] as String? ?? json['ruleHint'] as String?,
+      resolvedRuleId: json['resolvedRuleId'] as String?,
+      name: json['name'] as String?,
+      label: json['label'] as String?,
+      nominal: _asDouble(json['nominal']) ?? 0,
+      period: (json['period'] as String? ?? 'monthly').trim().toLowerCase(),
+    );
+  }
+}
+
 class ParsedVoiceResult {
   final String rawTranscript;
   final VoiceIntent intent;
@@ -506,6 +620,8 @@ class ParsedVoiceResult {
   final ParsedTransferItem? transfer;
   final ParsedTransactionMutation? mutation;
   final ParsedReminderDraft? reminder;
+  final ParsedWalletAction? walletAction;
+  final ParsedCategoryAction? categoryAction;
   final AiVisualCardData? visualCard;
   final List<String> suggestedFollowups;
 
@@ -518,6 +634,8 @@ class ParsedVoiceResult {
     this.transfer,
     this.mutation,
     this.reminder,
+    this.walletAction,
+    this.categoryAction,
     this.visualCard,
     this.suggestedFollowups = const [],
   });
@@ -531,6 +649,8 @@ class ParsedVoiceResult {
     ParsedTransferItem? transfer,
     ParsedTransactionMutation? mutation,
     ParsedReminderDraft? reminder,
+    ParsedWalletAction? walletAction,
+    ParsedCategoryAction? categoryAction,
     AiVisualCardData? visualCard,
     List<String>? suggestedFollowups,
   }) {
@@ -543,6 +663,8 @@ class ParsedVoiceResult {
       transfer: transfer ?? this.transfer,
       mutation: mutation ?? this.mutation,
       reminder: reminder ?? this.reminder,
+      walletAction: walletAction ?? this.walletAction,
+      categoryAction: categoryAction ?? this.categoryAction,
       visualCard: visualCard ?? this.visualCard,
       suggestedFollowups: suggestedFollowups ?? this.suggestedFollowups,
     );

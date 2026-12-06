@@ -17,9 +17,9 @@ class CategoryRepositoryImpl implements CategoryRepository {
 
   @override
   Stream<List<CategoryModel>> watchCategories(String type) {
-    return database.watchCategoriesByType(type).map(
-          (entries) => entries.map(_mapToModel).toList(),
-        );
+    return database
+        .watchCategoriesByType(type)
+        .map((entries) => entries.map(_mapToModel).toList());
   }
 
   @override
@@ -60,10 +60,112 @@ class CategoryRepositoryImpl implements CategoryRepository {
   }
 
   @override
-  Future<CategoryModel?> findCategoryByKeyword(String keyword, String type) async {
+  Stream<List<CategoryRuleModel>> watchCategoryRules(String parentCategoryId) {
+    return database
+        .watchCategoryRules(parentCategoryId)
+        .map((entries) => entries.map(_mapRuleToModel).toList());
+  }
+
+  @override
+  Future<List<CategoryRuleModel>> getCategoryRules(
+    String parentCategoryId,
+  ) async {
+    final entries = await database.getCategoryRules(parentCategoryId);
+    return entries.map(_mapRuleToModel).toList();
+  }
+
+  @override
+  Future<List<CategoryRuleModel>> getAllCategoryRules() async {
+    final entries = await database.getAllCategoryRules();
+    return entries.map(_mapRuleToModel).toList();
+  }
+
+  @override
+  Future<void> updateCategory({required String categoryId, required String name}) async {
+    await database.updateCategory(categoryId: categoryId, name: name);
+  }
+
+  @override
+  Future<void> deleteCategory(String categoryId) async {
+    await database.deleteCategory(categoryId);
+  }
+
+  @override
+  Future<CategoryRuleModel> createCategoryRule({
+    required String parentCategoryId,
+    required String label,
+    required double nominal,
+    required String period,
+    required String type,
+  }) async {
+    final id = _uuid.v4();
+    final now = DateTime.now();
+    await database.insertCategoryRule(
+      CategoryRulesCompanion.insert(
+        id: id,
+        parentCategoryId: parentCategoryId,
+        label: label.trim(),
+        nominal: Value(nominal),
+        period: Value(period),
+        type: type,
+        createdAt: Value(now),
+        updatedAt: Value(now),
+      ),
+    );
+    return CategoryRuleModel(
+      id: id,
+      parentCategoryId: parentCategoryId,
+      label: label.trim(),
+      nominal: nominal,
+      period: period,
+      type: type,
+      createdAt: now,
+      updatedAt: now,
+    );
+  }
+
+  @override
+  Future<void> updateCategoryRule({
+    required String ruleId,
+    required String label,
+    required double nominal,
+    required String period,
+  }) async {
+    await database.updateCategoryRule(
+      ruleId: ruleId,
+      label: label,
+      nominal: nominal,
+      period: period,
+    );
+  }
+
+  @override
+  Future<void> deleteCategoryRule(String ruleId) async {
+    await database.deleteCategoryRule(ruleId);
+  }
+
+  @override
+  Future<CategoryModel?> findCategoryByKeyword(
+    String keyword,
+    String type,
+  ) async {
     final entry = await database.findCategoryByNameOrKeyword(keyword, type);
     if (entry == null) return null;
     return _mapToModel(entry);
+  }
+
+  CategoryRuleModel _mapRuleToModel(CategoryRuleEntry entry) {
+    return CategoryRuleModel(
+      id: entry.id,
+      parentCategoryId: entry.parentCategoryId,
+      label: entry.label,
+      nominal: entry.nominal,
+      period: entry.period,
+      type: entry.type,
+      isActive: entry.isActive,
+      createdAt: entry.createdAt,
+      updatedAt: entry.updatedAt,
+    );
   }
 
   CategoryModel _mapToModel(CategoryEntry entry) {
@@ -78,4 +180,3 @@ class CategoryRepositoryImpl implements CategoryRepository {
     );
   }
 }
-

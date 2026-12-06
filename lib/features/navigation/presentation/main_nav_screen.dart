@@ -9,6 +9,8 @@ import 'package:uangmu/core/utils/currency_formatter.dart';
 import 'package:uangmu/core/utils/smooth_modal.dart';
 import 'package:uangmu/features/account/presentation/screens/account_screen.dart';
 import 'package:uangmu/features/analytics/presentation/screens/statistics_screen.dart';
+import 'package:uangmu/features/category/domain/models/category_model.dart';
+import 'package:uangmu/features/category/domain/repositories/category_repository.dart';
 import 'package:uangmu/features/dashboard/presentation/screens/dashboard_screen.dart';
 import 'package:uangmu/features/notification/presentation/screens/notification_screen.dart';
 import 'package:uangmu/features/reminder/data/services/reminder_notification_service.dart';
@@ -28,10 +30,7 @@ import 'package:uangmu/features/wallet/presentation/bloc/wallet_state.dart';
 class MainNavigationScreen extends StatefulWidget {
   final SettingsRepository settingsRepository;
 
-  const MainNavigationScreen({
-    super.key,
-    required this.settingsRepository,
-  });
+  const MainNavigationScreen({super.key, required this.settingsRepository});
 
   @override
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
@@ -39,11 +38,20 @@ class MainNavigationScreen extends StatefulWidget {
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   final ScrollController _dashboardScrollController = ScrollController();
+  final PageController _tabPageController = PageController();
   final ValueNotifier<double> _homeHeaderProgress = ValueNotifier<double>(0.0);
+  static final List<String> _assistantGreetingMessages = const [
+    'Tanyakan sesuatu ke saya.',
+    'Apa ada yang perlu dicatat?.',
+    'Beritahu yang kamu butuhkan.',
+    'Perlu saya bantu kelola pengeluaran?.',
+  ];
   final VoiceChatStorage _voiceChatStorage = const VoiceChatStorage();
   final ReminderNotificationService _reminderNotificationService =
       const ReminderNotificationService();
-  static const MethodChannel _widgetChannel = MethodChannel('com.uangmu.uangmu/widget');
+  static const MethodChannel _widgetChannel = MethodChannel(
+    'com.uangmu.uangmu/widget',
+  );
   bool _isEvaluatingReminders = false;
   int _currentIndex = 0;
   bool _isBalanceHidden = false;
@@ -52,6 +60,25 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   bool _showAssistantGreeting = true;
   OverlayEntry? _aiToastEntry;
   Timer? _aiToastTimer;
+
+  static const List<int> _pageTabIndices = [0, 1, 3, 4];
+
+  int _pageForTab(int tabIndex) => _pageTabIndices.indexOf(tabIndex);
+
+  void _navigateToTab(int tabIndex) {
+    if (tabIndex == 2) return;
+    if (_currentIndex != tabIndex) {
+      setState(() => _currentIndex = tabIndex);
+    }
+    final page = _pageForTab(tabIndex);
+    if (page >= 0 && _tabPageController.hasClients) {
+      _tabPageController.animateToPage(
+        page,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
 
   @override
   void initState() {
@@ -73,8 +100,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   }
 
   void _syncPrimaryWalletBalanceToWidget(List<dynamic> wallets) {
-    final balance = wallets.isNotEmpty ? (wallets.first.balance as num).toDouble() : 0.0;
-    final formatted = CurrencyFormatter.format(balance).replaceFirst('Rp ', 'Rp. ');
+    final balance = wallets.isNotEmpty
+        ? (wallets.first.balance as num).toDouble()
+        : 0.0;
+    final formatted = CurrencyFormatter.format(
+      balance,
+    ).replaceFirst('Rp ', 'Rp. ');
     _widgetChannel
         .invokeMethod<void>('updateWidgetBalance', {'balance': formatted})
         .catchError((_) {});
@@ -88,7 +119,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       }
     });
     try {
-      final initialAction = await _widgetChannel.invokeMethod<String>('getInitialWidgetAction');
+      final initialAction = await _widgetChannel.invokeMethod<String>(
+        'getInitialWidgetAction',
+      );
       if (initialAction != null && mounted && !_isVoiceSheetOpen) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && !_isVoiceSheetOpen) {
@@ -108,10 +141,15 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     try {
       final wallets = context.read<WalletBloc>().state.wallets;
       final txs = context.read<TransactionBloc>().state.transactions;
+      List<CategoryRuleModel> categoryRules = const [];
+      try {
+        categoryRules = await context.read<CategoryRepository>().getAllCategoryRules();
+      } catch (_) {}
       if (wallets.isEmpty && txs.isEmpty) return;
       await _reminderNotificationService.evaluateAndNotify(
         wallets: wallets,
         transactions: txs,
+        categoryRules: categoryRules,
       );
     } catch (_) {
     } finally {
@@ -126,6 +164,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     _aiToastEntry = null;
     _dashboardScrollController.removeListener(_onDashboardScroll);
     _dashboardScrollController.dispose();
+    _tabPageController.dispose();
     _homeHeaderProgress.dispose();
     super.dispose();
   }
@@ -144,8 +183,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     final prefs = await SharedPreferences.getInstance();
     bool hidden = prefs.getBool('is_balance_hidden') ?? false;
     try {
-      final widgetHidden =
-          await _widgetChannel.invokeMethod<bool>('getWidgetBalanceHidden');
+      final widgetHidden = await _widgetChannel.invokeMethod<bool>(
+        'getWidgetBalanceHidden',
+      );
       if (widgetHidden != null) {
         hidden = widgetHidden;
         await prefs.setBool('is_balance_hidden', hidden);
@@ -166,16 +206,17 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     });
     await prefs.setBool('is_balance_hidden', _isBalanceHidden);
     _widgetChannel
-        .invokeMethod<void>('setWidgetBalanceHidden', {'hidden': _isBalanceHidden})
+        .invokeMethod<void>('setWidgetBalanceHidden', {
+          'hidden': _isBalanceHidden,
+        })
         .catchError((_) {});
   }
 
   void _navigateToHome() {
     HapticFeedback.lightImpact();
-    if (_currentIndex != 0) {
-      setState(() => _currentIndex = 0);
-    }
-    if (_dashboardScrollController.hasClients && _dashboardScrollController.offset > 0) {
+    _navigateToTab(0);
+    if (_dashboardScrollController.hasClients &&
+        _dashboardScrollController.offset > 0) {
       _dashboardScrollController.animateTo(
         0,
         duration: const Duration(milliseconds: 280),
@@ -240,7 +281,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     _aiToastTimer = Timer(const Duration(seconds: 4), _dismissAiToast);
   }
 
-  Future<void> _handleBackgroundVoiceState(BuildContext context, VoiceState state) async {
+  Future<void> _handleBackgroundVoiceState(
+    BuildContext context,
+    VoiceState state,
+  ) async {
     if (_isVoiceSheetOpen) return;
 
     if (state is VoiceSuccess) {
@@ -255,10 +299,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       );
       voiceBloc.add(const ResetVoiceEvent());
       if (!mounted || _isVoiceSheetOpen) return;
-      _showAiResultToast(
-        title: 'Asisten AI siap',
-        message: aiMsg.text,
-      );
+      _showAiResultToast(title: 'Asisten AI siap', message: aiMsg.text);
     } else if (state is VoiceError) {
       final voiceBloc = context.read<VoiceBloc>();
       final errMsg = VoiceChatMessage(
@@ -325,7 +366,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         behavior: HitTestBehavior.opaque,
         onTap: () {
           HapticFeedback.lightImpact();
-          setState(() => _currentIndex = index);
+          _navigateToTab(index);
         },
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -361,7 +402,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         behavior: HitTestBehavior.opaque,
         onTap: () {
           HapticFeedback.lightImpact();
-          setState(() => _currentIndex = 4);
+          _navigateToTab(4);
         },
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -404,11 +445,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   }
 
   List<Widget> _buildFloatingAssistantWidgets(BoxConstraints constraints) {
-    const double buttonSize = 64.0;
+    const double buttonSize = 78.0;
     final mediaPadding = MediaQuery.of(context).padding;
 
     final double minX = 12.0;
-    final double maxX = math.max(minX, constraints.maxWidth - buttonSize - 16.0);
+    final double maxX = math.max(
+      minX,
+      constraints.maxWidth - buttonSize - 16.0,
+    );
     final double minY = mediaPadding.top + 12.0;
     final double maxY = math.max(
       minY,
@@ -422,19 +466,27 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             _assistantOffset!.dy.clamp(minY, maxY),
           );
 
-    final bool showBubbleOnLeft = currentOffset.dx > (constraints.maxWidth * 0.42);
+    final bool showBubbleOnLeft =
+        currentOffset.dx > (constraints.maxWidth * 0.42);
     final double maxBubbleWidth = showBubbleOnLeft
         ? math.max(120.0, currentOffset.dx - 20.0)
-        : math.max(120.0, constraints.maxWidth - (currentOffset.dx + buttonSize) - 20.0);
+        : math.max(
+            120.0,
+            constraints.maxWidth - (currentOffset.dx + buttonSize) - 20.0,
+          );
 
     return [
       if (_showAssistantGreeting)
         Positioned(
           top: currentOffset.dy + 10,
-          right: showBubbleOnLeft ? (constraints.maxWidth - currentOffset.dx + 8) : null,
+          right: showBubbleOnLeft
+              ? (constraints.maxWidth - currentOffset.dx + 8)
+              : null,
           left: showBubbleOnLeft ? null : (currentOffset.dx + buttonSize + 8),
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: math.min(220.0, maxBubbleWidth)),
+            constraints: BoxConstraints(
+              maxWidth: math.min(220.0, maxBubbleWidth),
+            ),
             child: Material(
               key: const ValueKey('assistant_greeting_bubble'),
               color: Colors.transparent,
@@ -463,8 +515,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                     Flexible(
                       child: GestureDetector(
                         onTap: () => _openVoiceAssistant(mode: 'voice'),
-                        child: const Text(
-                          'Hai, aku asisten keuanganmu',
+                        child: Text(
+                          _assistantGreetingMessages[
+                            DateTime.now().microsecondsSinceEpoch %
+                                _assistantGreetingMessages.length
+                          ],
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -522,8 +577,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                   right: 3,
                   bottom: 3,
                   child: Container(
-                    width: 48,
-                    height: 48,
+                    width: 60,
+                    height: 60,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       boxShadow: [
@@ -541,7 +596,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                   width: buttonSize,
                   height: buttonSize,
                   fit: BoxFit.contain,
-                  cacheWidth: 180,
+                  cacheWidth: 234,
                 ),
               ],
             ),
@@ -558,9 +613,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       child: Container(
         key: const ValueKey('persistent_header_container'),
         padding: EdgeInsets.only(top: topPadding),
-        decoration: const BoxDecoration(
-          color: AppColors.background,
-        ),
+        decoration: const BoxDecoration(color: AppColors.background),
         child: SizedBox(
           height: kToolbarHeight,
           child: Padding(
@@ -595,8 +648,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                               child: Text(
                                 _isBalanceHidden
                                     ? 'Rp ••••••••'
-                                    : CurrencyFormatter.format(walletState.totalBalance),
-                                key: const ValueKey('header_total_balance_text'),
+                                    : CurrencyFormatter.format(
+                                        walletState.totalBalance,
+                                      ),
+                                key: const ValueKey(
+                                  'header_total_balance_text',
+                                ),
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w800,
                                   fontSize: 20,
@@ -609,7 +666,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                           ),
                           const SizedBox(width: 4),
                           IconButton(
-                            key: const ValueKey('header_balance_visibility_button'),
+                            key: const ValueKey(
+                              'header_balance_visibility_button',
+                            ),
                             onPressed: _toggleBalanceVisibility,
                             icon: Icon(
                               _isBalanceHidden
@@ -642,7 +701,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     final List<Widget> screens = [
       DashboardScreen(
         settingsRepository: widget.settingsRepository,
-        onNavigateToStats: () => setState(() => _currentIndex = 1),
+        onNavigateToStats: () => _navigateToTab(1),
         isBalanceHidden: _isBalanceHidden,
         onToggleBalanceVisibility: _toggleBalanceVisibility,
         scrollController: _dashboardScrollController,
@@ -688,107 +747,158 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           );
         },
         child: Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: isHome ? null : _buildPersistentHeader(context),
-        body: LayoutBuilder(
-        builder: (context, constraints) {
-          return Stack(
-            alignment: Alignment.bottomCenter,
-            children: [
-              // Current Page
-              IndexedStack(
-                index: _currentIndex,
-                children: screens,
-              ),
-
-              // Floating Curved Bottom Navigation Dock
-              SafeArea(
-                child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  height: 68,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(34),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.08),
-                        blurRadius: 20,
-                        offset: const Offset(0, 6),
+          backgroundColor: AppColors.background,
+          appBar: isHome ? null : _buildPersistentHeader(context),
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              return Stack(
+                alignment: Alignment.bottomCenter,
+                children: [
+                  PageView(
+                    controller: _tabPageController,
+                    onPageChanged: (page) {
+                      final tabIndex = _pageTabIndices[page];
+                      if (_currentIndex != tabIndex) {
+                        setState(() => _currentIndex = tabIndex);
+                      }
+                    },
+                    children: [
+                      _KeepAlivePage(
+                        key: const ValueKey('tab_home_page'),
+                        child: screens[0],
+                      ),
+                      _KeepAlivePage(
+                        key: const ValueKey('tab_statistics_page'),
+                        child: screens[1],
+                      ),
+                      _KeepAlivePage(
+                        key: const ValueKey('tab_notifications_page'),
+                        child: screens[3],
+                      ),
+                      _KeepAlivePage(
+                        key: const ValueKey('tab_account_page'),
+                        child: screens[4],
                       ),
                     ],
                   ),
-                  child: Row(
-                    children: [
-                      // Tab 0: Home
-                      _buildNavItem(
-                        index: 0,
-                        icon: Icons.home_outlined,
-                        activeIcon: Icons.home_rounded,
-                        label: 'Home',
-                      ),
-                      // Tab 1: Statistik
-                      _buildNavItem(
-                        index: 1,
-                        icon: Icons.donut_large_outlined,
-                        activeIcon: Icons.donut_large_rounded,
-                        label: 'Statistik',
-                      ),
 
-                      // Tab 2: Center (+) Action Button -> Direct Manual Entry
-                      Expanded(
-                        child: GestureDetector(
-                          key: const ValueKey('nav_add_manual_button'),
-                          onTap: _openAddTransactionManual,
-                          child: Container(
-                            height: 52,
-                            width: 52,
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [AppColors.primary, AppColors.primaryDark],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColors.primary.withValues(alpha: 0.4),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 4),
+                  // Floating Curved Bottom Navigation Dock
+                  SafeArea(
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      height: 68,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(34),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.08),
+                            blurRadius: 20,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          // Tab 0: Home
+                          _buildNavItem(
+                            index: 0,
+                            icon: Icons.home_outlined,
+                            activeIcon: Icons.home_rounded,
+                            label: 'Home',
+                          ),
+                          // Tab 1: Statistik
+                          _buildNavItem(
+                            index: 1,
+                            icon: Icons.donut_large_outlined,
+                            activeIcon: Icons.donut_large_rounded,
+                            label: 'Statistik',
+                          ),
+
+                          // Tab 2: Center (+) Action Button -> Direct Manual Entry
+                          Expanded(
+                            child: GestureDetector(
+                              key: const ValueKey('nav_add_manual_button'),
+                              onTap: _openAddTransactionManual,
+                              child: Container(
+                                height: 52,
+                                width: 52,
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      AppColors.primary,
+                                      AppColors.primaryDark,
+                                    ],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                  ),
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: AppColors.primary.withValues(
+                                        alpha: 0.4,
+                                      ),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.add_rounded,
-                              color: Colors.white,
-                              size: 30,
+                                child: const Icon(
+                                  Icons.add_rounded,
+                                  color: Colors.white,
+                                  size: 30,
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
 
-                      // Tab 3: Notifikasi
-                      _buildNavItem(
-                        index: 3,
-                        icon: Icons.notifications_outlined,
-                        activeIcon: Icons.notifications_rounded,
-                        label: 'Notifikasi',
+                          // Tab 3: Notifikasi
+                          _buildNavItem(
+                            index: 3,
+                            icon: Icons.notifications_outlined,
+                            activeIcon: Icons.notifications_rounded,
+                            label: 'Notifikasi',
+                          ),
+                          // Tab 4: Akun
+                          _buildAccountNavItem(),
+                        ],
                       ),
-                      // Tab 4: Akun
-                      _buildAccountNavItem(),
-                    ],
+                    ),
                   ),
-                ),
-              ),
 
-              // Draggable Floating AI Assistant Button + Greeting Bubble
-              ..._buildFloatingAssistantWidgets(constraints),
-            ],
-          );
-        },
-      ),
-      ),
+                  // Draggable Floating AI Assistant Button + Greeting Bubble
+                  ..._buildFloatingAssistantWidgets(constraints),
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
+  }
+}
+
+class _KeepAlivePage extends StatefulWidget {
+  final Widget child;
+
+  const _KeepAlivePage({super.key, required this.child});
+
+  @override
+  State<_KeepAlivePage> createState() => _KeepAlivePageState();
+}
+
+class _KeepAlivePageState extends State<_KeepAlivePage>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
 
@@ -838,7 +948,9 @@ class _AiTopToastBanner extends StatelessWidget {
               color: isError ? const Color(0xFFFEF2F2) : Colors.white,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
-                color: isError ? const Color(0xFFFECACA) : AppColors.primaryLight,
+                color: isError
+                    ? const Color(0xFFFECACA)
+                    : AppColors.primaryLight,
               ),
               boxShadow: [
                 BoxShadow(
@@ -855,10 +967,16 @@ class _AiTopToastBanner extends StatelessWidget {
                   height: 34,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: isError ? Colors.red.shade50 : const Color(0xFFE0F2FE),
+                    color: isError
+                        ? Colors.red.shade50
+                        : const Color(0xFFE0F2FE),
                   ),
                   child: isError
-                      ? const Icon(Icons.error_outline_rounded, color: Colors.redAccent, size: 18)
+                      ? const Icon(
+                          Icons.error_outline_rounded,
+                          color: Colors.redAccent,
+                          size: 18,
+                        )
                       : ClipOval(
                           child: Image.asset(
                             'assets/images/asisten-room.png',
@@ -879,7 +997,9 @@ class _AiTopToastBanner extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.bold,
-                          color: isError ? const Color(0xFFB91C1C) : Colors.black87,
+                          color: isError
+                              ? const Color(0xFFB91C1C)
+                              : Colors.black87,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -889,7 +1009,9 @@ class _AiTopToastBanner extends StatelessWidget {
                         message,
                         style: TextStyle(
                           fontSize: 11.5,
-                          color: isError ? const Color(0xFF991B1B) : Colors.black54,
+                          color: isError
+                              ? const Color(0xFF991B1B)
+                              : Colors.black54,
                         ),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -899,7 +1021,10 @@ class _AiTopToastBanner extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: isError ? Colors.redAccent : AppColors.primary,
                     borderRadius: BorderRadius.circular(12),

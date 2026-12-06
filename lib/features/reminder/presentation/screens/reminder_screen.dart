@@ -34,6 +34,7 @@ class _ReminderScreenState extends State<ReminderScreen> {
   List<ReminderItem> _reminders = [];
   ReminderSettings _settings = const ReminderSettings();
   List<CategoryModel> _expenseCategories = [];
+  List<CategoryRuleModel> _categoryRules = [];
   List<WalletModel> _wallets = [];
   List<TransactionModel> _transactions = [];
   SmartEvaluationResult _evalResult = const SmartEvaluationResult();
@@ -54,6 +55,7 @@ class _ReminderScreenState extends State<ReminderScreen> {
     List<WalletModel> wallets = [];
     List<TransactionModel> transactions = [];
     List<CategoryModel> categories = [];
+    List<CategoryRuleModel> categoryRules = [];
 
     if (mounted) {
       try {
@@ -64,6 +66,7 @@ class _ReminderScreenState extends State<ReminderScreen> {
       } catch (_) {}
       try {
         categories = await context.read<CategoryRepository>().getCategories('expense');
+        categoryRules = await context.read<CategoryRepository>().getAllCategoryRules();
       } catch (_) {}
     }
 
@@ -73,6 +76,7 @@ class _ReminderScreenState extends State<ReminderScreen> {
       wallets: wallets,
       transactions: transactions,
       triggeredKeys: triggeredKeys,
+      categoryRules: categoryRules,
     );
 
     if (!mounted) return;
@@ -82,6 +86,7 @@ class _ReminderScreenState extends State<ReminderScreen> {
       _wallets = wallets;
       _transactions = transactions;
       _expenseCategories = categories;
+      _categoryRules = categoryRules;
       _evalResult = eval;
       _isLoading = false;
     });
@@ -122,6 +127,7 @@ class _ReminderScreenState extends State<ReminderScreen> {
             await widget.notificationService.evaluateAndNotify(
               wallets: _wallets,
               transactions: _transactions,
+              categoryRules: _categoryRules,
             );
           }
           await _loadData();
@@ -799,6 +805,7 @@ class _AddReminderSheetState extends State<_AddReminderSheet> {
               key: const ValueKey('reminder_amount_field'),
               controller: _amountController,
               keyboardType: TextInputType.number,
+              inputFormatters: [ThousandSeparatorInputFormatter()],
               decoration: InputDecoration(
                 labelText: switch (_selectedType) {
                   ReminderType.scheduledBill => 'Perkiraan Nominal (Rp)',

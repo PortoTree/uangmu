@@ -14,6 +14,8 @@ class VoiceChatMessage {
   final ParsedTransferItem? transfer;
   final ParsedTransactionMutation? mutation;
   final ParsedReminderDraft? reminder;
+  final ParsedWalletAction? walletAction;
+  final ParsedCategoryAction? categoryAction;
   final AiVisualCardData? visualCard;
   final List<String> suggestedFollowups;
   final bool isKeyMissing;
@@ -32,6 +34,8 @@ class VoiceChatMessage {
     this.transfer,
     this.mutation,
     this.reminder,
+    this.walletAction,
+    this.categoryAction,
     this.visualCard,
     this.suggestedFollowups = const [],
     this.isKeyMissing = false,
@@ -80,13 +84,43 @@ class VoiceChatMessage {
           suggestedFollowups: result.suggestedFollowups,
         );
       case VoiceIntent.createReminder:
+      case VoiceIntent.editReminder:
+      case VoiceIntent.deleteReminder:
         return VoiceChatMessage(
           id: id,
           role: VoiceChatRole.ai,
-          intent: VoiceIntent.createReminder,
+          intent: result.intent,
           text: result.conversationalResponse ??
               'Siap! Periksa detail pengingat berikut sebelum diaktifkan:',
           reminder: result.reminder,
+          suggestedFollowups: result.suggestedFollowups,
+        );
+      case VoiceIntent.manageCategory:
+        return VoiceChatMessage(
+          id: id,
+          role: VoiceChatRole.ai,
+          intent: result.intent,
+          text: result.conversationalResponse ??
+              'Periksa perubahan kategori berikut sebelum diterapkan:',
+          categoryAction: result.categoryAction,
+          suggestedFollowups: result.suggestedFollowups,
+        );
+      case VoiceIntent.createWallet:
+      case VoiceIntent.editWallet:
+      case VoiceIntent.deleteWallet:
+        final actionLabel = switch (result.intent) {
+          VoiceIntent.createWallet => 'tambah',
+          VoiceIntent.editWallet => 'ubah',
+          _ => 'hapus',
+        };
+        return VoiceChatMessage(
+          id: id,
+          role: VoiceChatRole.ai,
+          intent: result.intent,
+          text: result.conversationalResponse ??
+              'Periksa aksi $actionLabel dompet berikut sebelum dikonfirmasi:',
+          walletAction: result.walletAction,
+          categoryAction: result.categoryAction,
           suggestedFollowups: result.suggestedFollowups,
         );
       case VoiceIntent.recordTransaction:
@@ -119,6 +153,8 @@ class VoiceChatMessage {
     ParsedTransferItem? transfer,
     ParsedTransactionMutation? mutation,
     ParsedReminderDraft? reminder,
+    ParsedWalletAction? walletAction,
+    ParsedCategoryAction? categoryAction,
     AiVisualCardData? visualCard,
     List<String>? suggestedFollowups,
     bool? isKeyMissing,
@@ -137,6 +173,8 @@ class VoiceChatMessage {
       transfer: transfer ?? this.transfer,
       mutation: mutation ?? this.mutation,
       reminder: reminder ?? this.reminder,
+      walletAction: walletAction ?? this.walletAction,
+      categoryAction: categoryAction ?? this.categoryAction,
       visualCard: visualCard ?? this.visualCard,
       suggestedFollowups: suggestedFollowups ?? this.suggestedFollowups,
       isKeyMissing: isKeyMissing ?? this.isKeyMissing,
@@ -161,6 +199,8 @@ class VoiceChatMessage {
       'transfer': transfer?.toJson(),
       'mutation': mutation?.toJson(),
       'reminder': reminder?.toJson(),
+      'walletAction': walletAction?.toJson(),
+      'categoryAction': categoryAction?.toJson(),
       'visualCard': visualCard?.toJson(),
       'suggestedFollowups': suggestedFollowups,
     };
@@ -191,6 +231,8 @@ class VoiceChatMessage {
     final rawTransfer = json['transfer'];
     final rawMutation = json['mutation'];
     final rawReminder = json['reminder'];
+    final rawWalletAction = json['walletAction'];
+    final rawCategoryAction = json['categoryAction'];
     final rawCard = json['visualCard'];
     final rawFollowups = json['suggestedFollowups'] as List<dynamic>? ?? const [];
 
@@ -206,6 +248,12 @@ class VoiceChatMessage {
           rawMutation is Map<String, dynamic> ? ParsedTransactionMutation.fromJson(rawMutation) : null,
       reminder:
           rawReminder is Map<String, dynamic> ? ParsedReminderDraft.fromJson(rawReminder) : null,
+      walletAction: rawWalletAction is Map<String, dynamic>
+          ? ParsedWalletAction.fromJson(rawWalletAction)
+          : null,
+      categoryAction: rawCategoryAction is Map<String, dynamic>
+          ? ParsedCategoryAction.fromJson(rawCategoryAction)
+          : null,
       visualCard: rawCard is Map<String, dynamic> ? AiVisualCardData.fromJson(rawCard) : null,
       suggestedFollowups: rawFollowups.whereType<String>().toList(),
       isKeyMissing: json['isKeyMissing'] as bool? ?? false,

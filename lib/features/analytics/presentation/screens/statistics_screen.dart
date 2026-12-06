@@ -9,6 +9,7 @@ import '../../../transaction/presentation/bloc/transaction_bloc.dart';
 import '../../../transaction/presentation/bloc/transaction_event.dart';
 import '../../../transaction/presentation/bloc/transaction_state.dart';
 import '../../../transaction/domain/models/transaction_model.dart';
+import '../../../transaction/domain/repositories/transaction_repository.dart';
 import '../../../transaction/presentation/widgets/transaction_list_item.dart';
 import '../../../category/presentation/screens/category_screen.dart';
 
@@ -60,10 +61,7 @@ class MiniSparklinePainter extends CustomPainter {
 class StatisticsScreen extends StatefulWidget {
   final bool showAppBar;
 
-  const StatisticsScreen({
-    super.key,
-    this.showAppBar = true,
-  });
+  const StatisticsScreen({super.key, this.showAppBar = true});
 
   @override
   State<StatisticsScreen> createState() => _StatisticsScreenState();
@@ -72,6 +70,8 @@ class StatisticsScreen extends StatefulWidget {
 class _StatisticsScreenState extends State<StatisticsScreen> {
   int _touchedSectionIndex = -1;
   int _displayLimit = 10;
+  late DateTimeRange _dateRange;
+  List<TransactionModel>? _rangeTransactions;
 
   final List<Color> _chartColors = [
     const Color(0xFF0991FC),
@@ -81,6 +81,112 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     const Color(0xFF10B981),
     const Color(0xFFEC4899),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _dateRange = _currentMonthRange();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadTransactionsForRange(_dateRange);
+    });
+  }
+
+  Future<void> _loadTransactionsForRange(DateTimeRange range) async {
+    try {
+      final transactions = await context
+          .read<TransactionRepository>()
+          .queryTransactions(
+            startDate: range.start,
+            endDate: range.end,
+            limit: 10000,
+          );
+      if (!mounted ||
+          _dateRange.start != range.start ||
+          _dateRange.end != range.end) {
+        return;
+      }
+      setState(() => _rangeTransactions = transactions);
+    } catch (_) {
+      if (mounted) setState(() => _rangeTransactions = null);
+    }
+  }
+
+  DateTimeRange _currentMonthRange() {
+    final now = DateTime.now();
+    final start = DateTime(now.year, now.month, 1);
+    final end = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
+    return DateTimeRange(start: start, end: end);
+  }
+
+  bool _inRange(DateTime date) {
+    final d = DateTime(date.year, date.month, date.day);
+    final start = DateTime(
+      _dateRange.start.year,
+      _dateRange.start.month,
+      _dateRange.start.day,
+    );
+    final end = DateTime(
+      _dateRange.end.year,
+      _dateRange.end.month,
+      _dateRange.end.day,
+    );
+    return !d.isBefore(start) && !d.isAfter(end);
+  }
+
+  String _rangeLabel() {
+    final fmt = DateFormat('d MMM yyyy', 'id_ID');
+    final sameMonth =
+        _dateRange.start.year == _dateRange.end.year &&
+        _dateRange.start.month == _dateRange.end.month &&
+        _dateRange.start.day == 1 &&
+        _dateRange.end.day >= 28;
+    final now = DateTime.now();
+    if (sameMonth &&
+        _dateRange.start.year == now.year &&
+        _dateRange.start.month == now.month) {
+      return 'Bulan Ini';
+    }
+    return '${fmt.format(_dateRange.start)} – ${fmt.format(_dateRange.end)}';
+  }
+
+  Future<void> _pickDateRange() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+      initialDateRange: _dateRange,
+      locale: const Locale('id', 'ID'),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: Theme.of(
+              context,
+            ).colorScheme.copyWith(primary: AppColors.primary),
+          ),
+          child: child!,
+        );
+      },
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _dateRange = DateTimeRange(
+          start: picked.start,
+          end: DateTime(
+            picked.end.year,
+            picked.end.month,
+            picked.end.day,
+            23,
+            59,
+            59,
+          ),
+        );
+        _rangeTransactions = null;
+        _displayLimit = 10;
+        _touchedSectionIndex = -1;
+      });
+      _loadTransactionsForRange(_dateRange);
+    }
+  }
 
   Widget _buildDetailRow({
     required IconData icon,
@@ -134,8 +240,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final matchingTxs = expenseTransactions
         .where((tx) => (tx.category?.name ?? 'Lain-lain') == categoryName)
         .toList();
-    final percentage =
-        totalExpense > 0 ? ((amount / totalExpense) * 100).toStringAsFixed(1) : '0.0';
+    final percentage = totalExpense > 0
+        ? ((amount / totalExpense) * 100).toStringAsFixed(1)
+        : '0.0';
 
     SmoothModal.showSmoothDialog(
       context: context,
@@ -175,10 +282,17 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   ),
                   IconButton(
                     onPressed: () => Navigator.of(dialogCtx).pop(),
-                    icon: const Icon(Icons.close_rounded, size: 20, color: AppColors.textSecondary),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 20,
+                      color: AppColors.textSecondary,
+                    ),
                     visualDensity: VisualDensity.compact,
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
                   ),
                 ],
               ),
@@ -226,8 +340,12 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 ),
                 const SizedBox(height: 8),
                 ...matchingTxs.take(4).map((tx) {
-                  final title = tx.notes?.isNotEmpty == true ? tx.notes! : categoryName;
-                  final dateStr = DateFormat('dd MMM').format(tx.transactionDate);
+                  final title = tx.notes?.isNotEmpty == true
+                      ? tx.notes!
+                      : categoryName;
+                  final dateStr = DateFormat(
+                    'dd MMM',
+                  ).format(tx.transactionDate);
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Row(
@@ -248,7 +366,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                               ),
                               Text(
                                 '${tx.wallet?.name ?? "Dompet"} • $dateStr',
-                                style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textMuted,
+                                ),
                               ),
                             ],
                           ),
@@ -283,9 +404,14 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final sign = isTransfer ? '⇄ ' : (isExpense ? '-' : '+');
     String fullDateFormatted;
     try {
-      fullDateFormatted = DateFormat('EEEE, dd MMMM yyyy • HH:mm', 'id_ID').format(tx.transactionDate);
+      fullDateFormatted = DateFormat(
+        'EEEE, dd MMMM yyyy • HH:mm',
+        'id_ID',
+      ).format(tx.transactionDate);
     } catch (_) {
-      fullDateFormatted = DateFormat('dd MMM yyyy, HH:mm').format(tx.transactionDate);
+      fullDateFormatted = DateFormat(
+        'dd MMM yyyy, HH:mm',
+      ).format(tx.transactionDate);
     }
 
     SmoothModal.showSmoothBottomSheet(
@@ -327,7 +453,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   ),
                   IconButton(
                     onPressed: () => Navigator.of(modalCtx).pop(),
-                    icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                 ],
               ),
@@ -336,7 +465,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               // Nominal Banner
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 20,
+                  horizontal: 16,
+                ),
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(20),
@@ -345,7 +477,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 child: Column(
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: color.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(12),
@@ -382,7 +517,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 _buildDetailRow(
                   icon: Icons.swap_horiz_rounded,
                   label: 'Perpindahan',
-                  value: '${tx.wallet?.name ?? "Dompet"} → ${tx.targetWallet?.name ?? "Tujuan"}',
+                  value:
+                      '${tx.wallet?.name ?? "Dompet"} → ${tx.targetWallet?.name ?? "Tujuan"}',
                 ),
               ] else ...[
                 _buildDetailRow(
@@ -407,7 +543,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               _buildDetailRow(
                 icon: Icons.edit_note_rounded,
                 label: 'Catatan',
-                value: tx.notes?.isNotEmpty == true ? tx.notes! : 'Tidak ada catatan',
+                value: tx.notes?.isNotEmpty == true
+                    ? tx.notes!
+                    : 'Tidak ada catatan',
               ),
 
               const SizedBox(height: 28),
@@ -421,12 +559,24 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                         Navigator.of(modalCtx).pop();
                         _confirmDeleteTransaction(context, tx);
                       },
-                      icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger, size: 20),
-                      label: const Text('Hapus', style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.bold)),
+                      icon: const Icon(
+                        Icons.delete_outline_rounded,
+                        color: AppColors.danger,
+                        size: 20,
+                      ),
+                      label: const Text(
+                        'Hapus',
+                        style: TextStyle(
+                          color: AppColors.danger,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                       style: OutlinedButton.styleFrom(
                         side: const BorderSide(color: AppColors.danger),
                         padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
                       ),
                     ),
                   ),
@@ -440,9 +590,17 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                         foregroundColor: Colors.white,
                         elevation: 0,
                         padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
                       ),
-                      child: const Text('Tutup', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                      child: const Text(
+                        'Tutup',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -460,7 +618,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       builder: (dialogCtx) => AlertDialog(
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Hapus Transaksi?', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Hapus Transaksi?',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
         content: Text(
           'Yakin ingin menghapus transaksi "${tx.notes?.isNotEmpty == true ? tx.notes : (tx.category?.name ?? 'ini')}"? Saldo dompet akan disesuaikan kembali.',
         ),
@@ -472,7 +633,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
           ElevatedButton(
             onPressed: () {
               Navigator.of(dialogCtx).pop();
-              context.read<TransactionBloc>().add(DeleteTransactionEvent(tx.id));
+              context.read<TransactionBloc>().add(
+                DeleteTransactionEvent(tx.id),
+              );
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                   content: Text('Transaksi berhasil dihapus'),
@@ -483,7 +646,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.danger,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
             child: const Text('Hapus'),
           ),
@@ -499,9 +664,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       child: IconButton(
         key: const ValueKey('stats_category_button'),
         onPressed: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const CategoryScreen()),
-          );
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const CategoryScreen()));
         },
         icon: const Icon(
           Icons.category_rounded,
@@ -540,10 +705,19 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               ],
             )
           : null,
-      body: BlocBuilder<TransactionBloc, TransactionState>(
+      body: BlocConsumer<TransactionBloc, TransactionState>(
+        listenWhen: (previous, current) =>
+            previous.transactions != current.transactions,
+        listener: (context, state) {
+          _loadTransactionsForRange(_dateRange);
+        },
         builder: (context, txState) {
-          final allTransactions = txState.transactions;
-          final expenseTransactions = allTransactions.where((tx) => tx.type == 'expense').toList();
+          final allTransactions = (_rangeTransactions ?? txState.transactions)
+              .where((tx) => _inRange(tx.transactionDate))
+              .toList();
+          final expenseTransactions = allTransactions
+              .where((tx) => tx.type == 'expense')
+              .toList();
 
           // Calculate category aggregates
           final Map<String, double> categorySums = {};
@@ -554,7 +728,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             categoryCounts[catName] = (categoryCounts[catName] ?? 0) + 1;
           }
 
-          final double totalExpense = categorySums.values.fold(0.0, (a, b) => a + b);
+          final double totalExpense = categorySums.values.fold(
+            0.0,
+            (a, b) => a + b,
+          );
 
           // Top movers sorted by spending
           final sortedCategories = categorySums.entries.toList()
@@ -595,7 +772,6 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 Stack(
                   alignment: Alignment.center,
                   children: [
-                    // Donut Chart
                     SizedBox(
                       height: 290,
                       child: PieChart(
@@ -610,7 +786,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                                 }
                                 return;
                               }
-                              final idx = pieTouchResponse.touchedSection!.touchedSectionIndex;
+                              final idx = pieTouchResponse
+                                  .touchedSection!
+                                  .touchedSectionIndex;
                               setState(() => _touchedSectionIndex = idx);
                               if (event is FlTapUpEvent &&
                                   idx >= 0 &&
@@ -622,7 +800,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                                   amount: cat.value,
                                   totalExpense: totalExpense,
                                   expenseTransactions: expenseTransactions,
-                                  accentColor: _chartColors[idx % _chartColors.length],
+                                  accentColor:
+                                      _chartColors[idx % _chartColors.length],
                                 );
                               }
                             },
@@ -644,7 +823,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                                   final item = entry.value;
                                   final isTouched = idx == _touchedSectionIndex;
                                   final double radius = isTouched ? 36.0 : 28.0;
-                                  final color = _chartColors[idx % _chartColors.length];
+                                  final color =
+                                      _chartColors[idx % _chartColors.length];
 
                                   return PieChartSectionData(
                                     color: color,
@@ -657,49 +837,71 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                       ),
                     ),
 
-                    // Center Ring Info
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text(
-                              'Bulan Ini',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: AppColors.textSecondary,
-                                fontWeight: FontWeight.w600,
+                    // Center Ring Info — tap to filter date range
+                    GestureDetector(
+                      onTap: _pickDateRange,
+                      behavior: HitTestBehavior.opaque,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 120,
+                                ),
+                                child: Text(
+                                  _rangeLabel(),
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 4),
-                            Icon(Icons.calendar_today_rounded, size: 12, color: Colors.grey.shade500),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          CurrencyFormatter.format(totalExpense),
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.5,
-                            color: AppColors.textPrimary,
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.calendar_today_rounded,
+                                size: 12,
+                                color: Colors.grey.shade500,
+                              ),
+                            ],
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 4),
+                          Text(
+                            CurrencyFormatter.format(totalExpense),
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.5,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
 
                     // Floating Insight Tooltip Card
                     if (sortedCategories.isNotEmpty)
                       Builder(
                         builder: (insightCtx) {
-                          final activeIdx = (_touchedSectionIndex >= 0 &&
-                                  _touchedSectionIndex < sortedCategories.length)
+                          final activeIdx =
+                              (_touchedSectionIndex >= 0 &&
+                                  _touchedSectionIndex <
+                                      sortedCategories.length)
                               ? _touchedSectionIndex
                               : 0;
                           final activeCat = sortedCategories[activeIdx];
                           final activePct =
-                              ((activeCat.value / (totalExpense > 0 ? totalExpense : 1)) * 100)
+                              ((activeCat.value /
+                                          (totalExpense > 0
+                                              ? totalExpense
+                                              : 1)) *
+                                      100)
                                   .toInt();
 
                           return Positioned(
@@ -711,21 +913,32 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                                 amount: activeCat.value,
                                 totalExpense: totalExpense,
                                 expenseTransactions: expenseTransactions,
-                                accentColor: _chartColors[activeIdx % _chartColors.length],
+                                accentColor:
+                                    _chartColors[activeIdx %
+                                        _chartColors.length],
                               ),
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 10,
+                                ),
                                 decoration: BoxDecoration(
                                   color: Colors.white,
                                   borderRadius: BorderRadius.circular(18),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.08),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.08,
+                                      ),
                                       blurRadius: 16,
                                       offset: const Offset(0, 4),
                                     ),
                                   ],
-                                  border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
+                                  border: Border.all(
+                                    color: AppColors.border.withValues(
+                                      alpha: 0.6,
+                                    ),
+                                  ),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -744,7 +957,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                                     ),
                                     const SizedBox(width: 10),
                                     Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Text(
@@ -783,7 +997,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text(
-                        'TOP MOVERS',
+                        'Kategori teratas',
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w800,
@@ -811,18 +1025,29 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                       ? const Center(
                           child: Text(
                             'Belum ada transaksi pengeluaran bulan ini',
-                            style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                            style: TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: 13,
+                            ),
                           ),
                         )
                       : ListView.separated(
                           padding: const EdgeInsets.symmetric(horizontal: 20),
                           scrollDirection: Axis.horizontal,
                           itemCount: sortedCategories.length,
-                          separatorBuilder: (context, index) => const SizedBox(width: 12),
+                          separatorBuilder: (context, index) =>
+                              const SizedBox(width: 12),
                           itemBuilder: (context, index) {
                             final cat = sortedCategories[index];
-                            final percentage = ((cat.value / (totalExpense > 0 ? totalExpense : 1)) * 100).toStringAsFixed(1);
-                            final color = _chartColors[index % _chartColors.length];
+                            final percentage =
+                                ((cat.value /
+                                            (totalExpense > 0
+                                                ? totalExpense
+                                                : 1)) *
+                                        100)
+                                    .toStringAsFixed(1);
+                            final color =
+                                _chartColors[index % _chartColors.length];
 
                             return GestureDetector(
                               key: ValueKey('top_mover_card_${cat.key}'),
@@ -838,101 +1063,122 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                                 );
                               },
                               child: Container(
-                              width: 150,
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.03),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 3),
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              cat.key,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 13,
-                                                color: AppColors.textPrimary,
-                                              ),
-                                            ),
-                                            Text(
-                                              '${categoryCounts[cat.key] ?? 1} transaksi',
-                                              style: const TextStyle(
-                                                fontSize: 11,
-                                                color: AppColors.textMuted,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      Icon(Icons.trending_up_rounded, size: 16, color: color),
-                                    ],
-                                  ),
-                                  // Sparkline wave
-                                  SizedBox(
-                                    height: 24,
-                                    width: double.infinity,
-                                    child: CustomPaint(
-                                      painter: MiniSparklinePainter(
-                                        color: color,
-                                        values: [10, 18, 12, 28, 22, 35, 30],
-                                      ),
+                                width: 150,
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: AppColors.border.withValues(
+                                      alpha: 0.6,
                                     ),
                                   ),
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          CurrencyFormatter.format(cat.value),
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 12,
-                                            color: AppColors.textPrimary,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.03,
+                                      ),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 3),
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                cat.key,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 13,
+                                                  color: AppColors.textPrimary,
+                                                ),
+                                              ),
+                                              Text(
+                                                '${categoryCounts[cat.key] ?? 1} transaksi',
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  color: AppColors.textMuted,
+                                                ),
+                                              ),
+                                            ],
                                           ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        Icon(
+                                          Icons.trending_up_rounded,
+                                          size: 16,
+                                          color: color,
+                                        ),
+                                      ],
+                                    ),
+                                    // Sparkline wave
+                                    SizedBox(
+                                      height: 24,
+                                      width: double.infinity,
+                                      child: CustomPaint(
+                                        painter: MiniSparklinePainter(
+                                          color: color,
+                                          values: [10, 18, 12, 28, 22, 35, 30],
                                         ),
                                       ),
-                                      const SizedBox(width: 4),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: color.withValues(alpha: 0.12),
-                                          borderRadius: BorderRadius.circular(8),
-                                        ),
-                                        child: Text(
-                                          '$percentage%',
-                                          style: TextStyle(
-                                            color: color,
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 10,
+                                    ),
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            CurrencyFormatter.format(cat.value),
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 12,
+                                              color: AppColors.textPrimary,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
+                                        const SizedBox(width: 4),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: color.withValues(
+                                              alpha: 0.12,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            '$percentage%',
+                                            style: TextStyle(
+                                              color: color,
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 10,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
                             );
                           },
                         ),
@@ -946,9 +1192,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Semua Riwayat',
+                          'Riwayat (${_rangeLabel()})',
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
@@ -959,22 +1205,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryLight,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          '${allTransactions.length} Transaksi',
-                          style: const TextStyle(
-                            color: AppColors.primaryDark,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
+                      const SizedBox.shrink(),
                     ],
                   ),
                 ),
@@ -983,16 +1214,25 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 if (allTransactions.isEmpty)
                   Container(
                     margin: const EdgeInsets.symmetric(horizontal: 20),
-                    padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 36,
+                      horizontal: 20,
+                    ),
                     width: double.infinity,
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
+                      border: Border.all(
+                        color: AppColors.border.withValues(alpha: 0.6),
+                      ),
                     ),
                     child: Column(
                       children: [
-                        Icon(Icons.receipt_long_outlined, size: 48, color: Colors.grey.shade300),
+                        Icon(
+                          Icons.receipt_long_outlined,
+                          size: 48,
+                          color: Colors.grey.shade300,
+                        ),
                         const SizedBox(height: 12),
                         const Text(
                           'Belum Ada Transaksi',
@@ -1005,7 +1245,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                         const SizedBox(height: 4),
                         Text(
                           'Transaksi yang kamu catat akan muncul di sini',
-                          style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
+                          style: TextStyle(
+                            color: Colors.grey.shade500,
+                            fontSize: 12,
+                          ),
                         ),
                       ],
                     ),
@@ -1019,7 +1262,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                           return TransactionListItem(
                             transaction: tx,
                             onTap: () => _showTransactionDetail(context, tx),
-                            onDelete: () => _confirmDeleteTransaction(context, tx),
+                            onDelete: () =>
+                                _confirmDeleteTransaction(context, tx),
                           );
                         }),
                         if (allTransactions.length > _displayLimit) ...[
@@ -1032,19 +1276,31 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                                   _displayLimit += 10;
                                 });
                               },
-                              icon: const Icon(Icons.expand_more_rounded, size: 20),
+                              icon: const Icon(
+                                Icons.expand_more_rounded,
+                                size: 20,
+                              ),
                               label: Text(
                                 'Lihat lainnya (${allTransactions.length - _displayLimit} tersisa)',
-                                style: const TextStyle(fontWeight: FontWeight.bold),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: AppColors.primary,
                                 backgroundColor: Colors.white,
-                                side: BorderSide(color: AppColors.primary.withValues(alpha: 0.5), width: 1.5),
+                                side: BorderSide(
+                                  color: AppColors.primary.withValues(
+                                    alpha: 0.5,
+                                  ),
+                                  width: 1.5,
+                                ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(16),
                                 ),
-                                padding: const EdgeInsets.symmetric(vertical: 14),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
                               ),
                             ),
                           ),

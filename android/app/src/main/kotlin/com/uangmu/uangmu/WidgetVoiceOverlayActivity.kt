@@ -51,7 +51,7 @@ class WidgetVoiceOverlayActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "showResultNotification" -> {
-                    val title = call.argument<String>("title") ?: "+UangMu Voice AI"
+                    val title = call.argument<String>("title") ?: "Temansly Voice AI"
                     val body = call.argument<String>("body") ?: "Perintah suara selesai diproses."
                     showVoiceResultNotification(title, body)
                     result.success(null)
@@ -94,7 +94,7 @@ class WidgetVoiceOverlayActivity : FlutterActivity() {
 
         val notification = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_stat_uangmu)
-            .setContentTitle("+UangMu Voice AI")
+            .setContentTitle("Temansly Voice AI")
             .setContentText("Sedang memproses perintah suara...")
             .setProgress(0, 0, true)
             .setOngoing(true)

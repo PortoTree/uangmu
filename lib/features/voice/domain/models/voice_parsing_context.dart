@@ -1,6 +1,7 @@
 import 'package:uangmu/features/category/domain/models/category_model.dart';
 import 'package:uangmu/features/transaction/domain/models/transaction_model.dart';
 import 'package:uangmu/features/wallet/domain/models/wallet_model.dart';
+import 'package:uangmu/features/market/domain/models/market_asset.dart';
 import '../services/financial_snapshot_builder.dart';
 import 'ai_persona.dart';
 
@@ -22,6 +23,10 @@ class VoiceParsingContext {
   final FinancialSnapshot? financialSnapshot;
   final List<VoiceChatTurn> recentChatHistory;
   final List<TransactionModel> recentTransactions;
+  final List<MarketAsset> marketAssets;
+  final List<CategoryRuleModel> categoryRules;
+  final String assistantInstruction;
+  final List<String> assistantMemory;
 
   const VoiceParsingContext({
     required this.wallets,
@@ -31,5 +36,9 @@ class VoiceParsingContext {
     this.financialSnapshot,
     this.recentChatHistory = const [],
     this.recentTransactions = const [],
+    this.marketAssets = const [],
+    this.categoryRules = const [],
+    this.assistantInstruction = '',
+    this.assistantMemory = const [],
   });
 }

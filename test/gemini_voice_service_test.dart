@@ -16,6 +16,7 @@ import 'package:uangmu/features/settings/domain/repositories/settings_repository
 class FakeSettingsRepo implements SettingsRepository {
   String? apiKey;
   bool byok = true;
+  bool autoConfirm = false;
   AiPersona persona = AiPersona.supportiveFriend;
 
   @override
@@ -37,7 +38,13 @@ class FakeSettingsRepo implements SettingsRepository {
   Future<AiPersona> getAiPersona() async => persona;
 
   @override
+  Future<bool> isAutoConfirmEnabled() async => autoConfirm;
+
+  @override
   Future<void> setAiPersona(AiPersona nextPersona) async => persona = nextPersona;
+
+  @override
+  Future<void> setAutoConfirmEnabled(bool enabled) async => autoConfirm = enabled;
 }
 
 void main() {

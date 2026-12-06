@@ -5,6 +5,7 @@ import '../../domain/repositories/settings_repository.dart';
 import '../../../reminder/presentation/screens/reminder_settings_screen.dart';
 import '../../../voice/data/services/gemini_voice_service.dart';
 import '../../../voice/domain/models/ai_persona.dart';
+import '../../../voice/data/services/assistant_memory_storage.dart';
 
 class SettingsScreen extends StatelessWidget {
   final SettingsRepository settingsRepository;
@@ -46,7 +47,7 @@ class SettingsScreen extends StatelessWidget {
                   icon: Icons.auto_awesome_rounded,
                   iconColor: const Color(0xFF10B981),
                   title: 'Pengaturan asisten',
-                  subtitle: 'Gemini API Key, status BYOK & persona AI',
+                  subtitle: 'Gemini API Key, konfirmasi otomatis & persona AI',
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
@@ -159,7 +160,10 @@ class AssistantSettingsScreen extends StatefulWidget {
 
 class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
   final _keyController = TextEditingController();
+  final _instructionController = TextEditingController();
+  final AssistantMemoryStorage _memoryStorage = const AssistantMemoryStorage();
   bool _isByokEnabled = true;
+  bool _autoConfirmEnabled = false;
   bool _isLoading = true;
   bool _isObscured = true;
   bool _hasSavedKey = false;
@@ -178,18 +182,23 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
   @override
   void dispose() {
     _keyController.dispose();
+    _instructionController.dispose();
     super.dispose();
   }
 
   Future<void> _loadSettings() async {
     final apiKey = await widget.settingsRepository.getGeminiApiKey();
-    final byok = await widget.settingsRepository.isByokEnabled();
     final persona = await widget.settingsRepository.getAiPersona();
+    final autoConfirm = await widget.settingsRepository.isAutoConfirmEnabled();
+    final assistantInstruction =
+        await widget.settingsRepository.getAssistantInstruction();
 
     if (mounted) {
       setState(() {
-        _isByokEnabled = byok;
+        _isByokEnabled = true;
+        _autoConfirmEnabled = autoConfirm;
         _selectedPersona = persona;
+        _instructionController.text = assistantInstruction;
         if (apiKey != null && apiKey.isNotEmpty) {
           _keyController.text = apiKey;
           _hasSavedKey = true;
@@ -338,7 +347,7 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Gemini API Key',
+                                    'BYOK Asisten AI',
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 16,
@@ -356,155 +365,151 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
                                 ],
                               ),
                             ),
-                            Switch(
-                              key: const ValueKey('settings_byok_switch'),
-                              value: _isByokEnabled,
-                              activeThumbColor: theme.colorScheme.primary,
-                              onChanged: (val) {
-                                setState(() {
-                                  _isByokEnabled = val;
-                                  if (!val) {
-                                    _testResult = null;
-                                  }
-                                });
-                                widget.settingsRepository.setByokEnabled(val);
-                              },
+                            Container(
+                              key: const ValueKey('settings_byok_status'),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFECFDF5),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Text(
+                                'Aktif',
+                                style: TextStyle(
+                                  color: Color(0xFF047857),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
                             ),
                           ],
                         ),
-                        AnimatedSize(
-                          duration: const Duration(milliseconds: 220),
-                          curve: Curves.easeOutCubic,
-                          alignment: Alignment.topCenter,
-                          child: _isByokEnabled
-                              ? Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const SizedBox(height: 16),
-                                    const Divider(height: 1),
-                                    const SizedBox(height: 16),
-                                    const Text(
-                                      'Masukkan Gemini API Key pribadi kamu dari Google AI Studio. Kunci disimpan terenkripsi di perangkat kamu (Secure Storage).',
-                                      style: TextStyle(fontSize: 13, color: Colors.black54, height: 1.4),
-                                    ),
-                                    const SizedBox(height: 14),
-                                    TextField(
-                                      key: const ValueKey('settings_api_key_field'),
-                                      controller: _keyController,
-                                      obscureText: _isObscured,
-                                      decoration: InputDecoration(
-                                        hintText: 'AIzaSy...',
-                                        filled: true,
-                                        fillColor: const Color(0xFFF3F4F6),
-                                        border: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(14),
-                                          borderSide: BorderSide.none,
-                                        ),
-                                        prefixIcon: const Icon(Icons.vpn_key_outlined, size: 20),
-                                        suffixIcon: IconButton(
-                                          icon: Icon(_isObscured ? Icons.visibility_off : Icons.visibility, size: 20),
-                                          onPressed: () => setState(() => _isObscured = !_isObscured),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 14),
+                        const SizedBox(height: 4),
+                      ],
+                    ),
+                  ),
 
-                                    // Test Status Banner
-                                    if (_testResult != null) ...[
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                        decoration: BoxDecoration(
-                                          color: _testSuccess ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2),
-                                          borderRadius: BorderRadius.circular(12),
-                                          border: Border.all(
-                                            color: _testSuccess ? const Color(0xFFA7F3D0) : const Color(0xFFFECACA),
-                                          ),
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            Icon(
-                                              _testSuccess ? Icons.check_circle_rounded : Icons.error_outline_rounded,
-                                              color: _testSuccess ? const Color(0xFF059669) : Colors.red,
-                                              size: 18,
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Expanded(
-                                              child: Text(
-                                                _testResult!,
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: _testSuccess ? const Color(0xFF065F46) : Colors.red.shade900,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(height: 14),
-                                    ],
+                  const SizedBox(height: 20),
 
-                                    // Action Buttons
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          flex: 3,
-                                          child: ElevatedButton.icon(
-                                            onPressed: _saveKey,
-                                            icon: const Icon(Icons.save_rounded, size: 18),
-                                            label: const Text('Simpan Kunci'),
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor: theme.colorScheme.primary,
-                                              foregroundColor: Colors.white,
-                                              padding: const EdgeInsets.symmetric(vertical: 14),
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius: BorderRadius.circular(14),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          flex: 2,
-                                          child: OutlinedButton.icon(
-                                            onPressed: _isTesting ? null : _testConnection,
-                                            icon: _isTesting
-                                                ? const SizedBox(
-                                                    width: 14,
-                                                    height: 14,
-                                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                                  )
-                                                : const Icon(Icons.network_check_rounded, size: 18),
-                                            label: Text(_isTesting ? 'Cek...' : 'Tes AI'),
-                                            style: OutlinedButton.styleFrom(
-                                              foregroundColor: theme.colorScheme.primary,
-                                              side: BorderSide(color: theme.colorScheme.primary.withValues(alpha: 0.5)),
-                                              padding: const EdgeInsets.symmetric(vertical: 14),
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius: BorderRadius.circular(14),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        if (_hasSavedKey) ...[
-                                          const SizedBox(width: 6),
-                                          IconButton(
-                                            onPressed: _clearKey,
-                                            icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
-                                            tooltip: 'Hapus Kunci',
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ],
-                                )
-                              : const Padding(
-                                  padding: EdgeInsets.only(top: 12),
-                                  child: Text(
-                                    'Aktifkan toggle di atas untuk menampilkan kolom Gemini API Key.',
-                                    style: TextStyle(fontSize: 12, color: Colors.black54),
-                                  ),
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.03),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF10B981).withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.bolt_rounded,
+                            color: Color(0xFF10B981),
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Ijinkan asisten konfirmasi otomatis?',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                  color: Colors.black87,
                                 ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'Jika aktif, aksi AI (transaksi, transfer, dompet, dll.) langsung diterapkan tanpa tombol konfirmasi manual. Berlaku di chat & widget.',
+                                style: TextStyle(fontSize: 12, color: Colors.black54, height: 1.35),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Switch(
+                          key: const ValueKey('settings_auto_confirm_switch'),
+                          value: _autoConfirmEnabled,
+                          activeThumbColor: theme.colorScheme.primary,
+                          onChanged: (val) {
+                            setState(() => _autoConfirmEnabled = val);
+                            widget.settingsRepository.setAutoConfirmEnabled(val);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.04),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Temansly Asisten',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Aturan permanen agar asisten mengikuti konteks pribadimu.',
+                          style: TextStyle(fontSize: 12, color: Colors.black54),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          key: const ValueKey('settings_assistant_instruction'),
+                          controller: _instructionController,
+                          minLines: 4,
+                          maxLines: 7,
+                          onChanged: (value) {
+                            widget.settingsRepository.setAssistantInstruction(value);
+                          },
+                          decoration: InputDecoration(
+                            labelText: 'Temansly Asisten',
+                            alignLabelWithHint: true,
+                            hintText: 'Berikan petunjuk dan konteks tambahan kepada Temansly asisten (contoh: mulai sekarang namamu Pampam), asisten akan mengingatnya di obrolan',
+                            filled: true,
+                            fillColor: const Color(0xFFF3F4F6),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            await _memoryStorage.clearMemory();
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Memory asisten berhasil dihapus.')),
+                            );
+                          },
+                          icon: const Icon(Icons.psychology_alt_rounded),
+                          label: const Text('Hapus Memory Obrolan'),
                         ),
                       ],
                     ),
@@ -632,7 +637,107 @@ class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
                     ),
                   ),
 
-                  if (_isByokEnabled) ...[
+                  const SizedBox(height: 24),
+
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.04),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Gemini API Key',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 12),
+                        ...[
+                          TextField(
+                            key: const ValueKey('settings_api_key_field'),
+                            controller: _keyController,
+                            obscureText: _isObscured,
+                            decoration: InputDecoration(
+                              hintText: 'AIzaSy...',
+                              filled: true,
+                              fillColor: const Color(0xFFF3F4F6),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide.none,
+                              ),
+                              prefixIcon: const Icon(Icons.vpn_key_outlined, size: 20),
+                              suffixIcon: IconButton(
+                                icon: Icon(_isObscured ? Icons.visibility_off : Icons.visibility, size: 20),
+                                onPressed: () => setState(() => _isObscured = !_isObscured),
+                              ),
+                            ),
+                          ),
+                          if (_testResult != null) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              _testResult!,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: _testSuccess ? const Color(0xFF047857) : Colors.red,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ElevatedButton(
+                                  onPressed: _saveKey,
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: theme.colorScheme.primary,
+                                    foregroundColor: Colors.white,
+                                    minimumSize: const Size.fromHeight(48),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                                    textStyle: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  child: const Text(
+                                    'Simpan Kunci',
+                                    textAlign: TextAlign.center,
+                                    maxLines: 1,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: _isTesting ? null : _testConnection,
+                                  icon: _isTesting
+                                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                                      : const Icon(Icons.network_check_rounded, size: 18),
+                                  label: Text(_isTesting ? 'Cek...' : 'Tes AI'),
+                                ),
+                              ),
+                              if (_hasSavedKey)
+                                IconButton(
+                                  onPressed: _clearKey,
+                                  icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
+                                  tooltip: 'Hapus Kunci',
+                                ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+
+                  ...[
                     const SizedBox(height: 24),
 
                     // Info Cara Mendapatkan API Key

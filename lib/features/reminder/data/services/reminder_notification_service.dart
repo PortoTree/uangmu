@@ -4,6 +4,7 @@ import '../../../../core/utils/currency_formatter.dart';
 import '../../../notification/data/services/app_notification_storage.dart';
 import '../../../transaction/domain/models/transaction_model.dart';
 import '../../../wallet/domain/models/wallet_model.dart';
+import '../../../category/domain/models/category_model.dart';
 import '../../domain/services/smart_reminder_evaluator.dart';
 import 'reminder_storage.dart';
 
@@ -51,7 +52,7 @@ class ReminderNotificationService {
     try {
       await _channel.invokeMethod('showImmediateNotification', {
         'id': 99001,
-        'title': 'Tes Notifikasi Pengingat +UangMu',
+        'title': 'Tes Notifikasi Pengingat Temansly',
         'body': 'Suara ${ReminderSoundOption.resolve(settings.soundId).label} siap dipakai.',
         'soundId': settings.soundId,
       });
@@ -153,6 +154,7 @@ class ReminderNotificationService {
   Future<SmartEvaluationResult> evaluateAndNotify({
     required List<WalletModel> wallets,
     required List<TransactionModel> transactions,
+    List<CategoryRuleModel> categoryRules = const [],
     DateTime? referenceDate,
   }) async {
     final reminders = await reminderStorage.loadReminders();
@@ -165,6 +167,7 @@ class ReminderNotificationService {
       wallets: wallets,
       transactions: transactions,
       triggeredKeys: triggeredKeys,
+      categoryRules: categoryRules,
       referenceDate: referenceDate,
     );
 

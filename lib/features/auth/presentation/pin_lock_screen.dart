@@ -157,7 +157,7 @@ class _PinLockScreenState extends State<PinLockScreen> {
               ),
               const SizedBox(height: 6),
               const Text(
-                'Pilih cara untuk memulihkan akses ke +UangMu:',
+                'Pilih cara untuk memulihkan akses ke Temansly:',
                 style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
               ),
               const SizedBox(height: 16),
@@ -333,7 +333,7 @@ class _PinLockScreenState extends State<PinLockScreen> {
         ? (_isConfirming
             ? 'Masukkan ulang 6 digit PIN kamu'
             : 'Lindungi data keuanganmu dengan 6 digit PIN')
-        : 'Masukkan 6 digit PIN untuk membuka +UangMu';
+        : 'Masukkan 6 digit PIN untuk membuka Temansly';
 
     return Scaffold(
       backgroundColor: Colors.white,

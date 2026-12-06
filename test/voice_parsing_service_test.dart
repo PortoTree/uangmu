@@ -175,6 +175,48 @@ void main() {
       expect(result.transactions[1].resolvedCategoryId, 'cat_transportasi');
     });
 
+    test('uses configured child income nominal when amount is omitted', () {
+      final contextWithSalaryRule = VoiceParsingContext(
+        wallets: wallets,
+        categories: categories,
+        referenceDate: now,
+        categoryRules: [
+          CategoryRuleModel(
+            id: 'rule_gaji',
+            parentCategoryId: 'cat_gaji',
+            label: 'Gaji Bulanan',
+            nominal: 1500000,
+            period: 'monthly',
+            type: 'income',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+      );
+
+      const jsonResponse = '''
+      {
+        "intent": "record_transaction",
+        "transactions": [{
+          "type": "income",
+          "amount": 0,
+          "notes": "Gaji Bulanan",
+          "category_hint": "gaji",
+          "wallet_hint": "seabank",
+          "relative_date": "today"
+        }]
+      }
+      ''';
+
+      final result = service.parseNluResponse(
+        jsonResponse,
+        context: contextWithSalaryRule,
+        rawTranscript: 'gajiku masuk',
+      );
+
+      expect(result.transactions.first.amount, 1500000.0);
+    });
+
     test('should parse financial query intent', () {
       const jsonResponse = '''
       {
@@ -324,6 +366,30 @@ void main() {
       expect(reminder.reminder?.reminderType, 'spending_limit');
       expect(reminder.reminder?.amount, 500000);
       expect(reminder.reminder?.resolvedCategoryId, 'cat_makanan');
+
+      // 6. edit_wallet can change balance, type, name and make it default
+      final walletEdit = service.parseNluResponse(
+        '''
+        {
+          "intent": "edit_wallet",
+          "wallet_action": {
+            "wallet_hint": "gopay",
+            "name": "GoPay Utama",
+            "type": "ewallet",
+            "balance": 750000,
+            "is_default": true
+          },
+          "conversational_response": "Siap, dompet GoPay diubah dan dijadikan dompet utama."
+        }
+        ''',
+        context: copilotContext,
+      );
+      expect(walletEdit.intent, VoiceIntent.editWallet);
+      expect(walletEdit.walletAction?.resolvedWalletId, 'w-2');
+      expect(walletEdit.walletAction?.name, 'GoPay Utama');
+      expect(walletEdit.walletAction?.type, 'ewallet');
+      expect(walletEdit.walletAction?.balance, 750000);
+      expect(walletEdit.walletAction?.isDefault, isTrue);
     });
   });
 }

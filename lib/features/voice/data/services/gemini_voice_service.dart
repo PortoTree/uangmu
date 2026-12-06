@@ -34,16 +34,8 @@ class GeminiVoiceService {
 
   static const _candidateModels = [
     'gemini-2.5-flash-lite',
-    'gemini-flash-latest',
-    'gemini-3.7-flash',
-    'gemini-3.6-flash',
-    'gemini-3.5-flash',
-    'gemini-3.5-flash-lite',
-    'gemini-3.1-flash-lite',
     'gemini-flash-lite-latest',
-    'gemini-3.8-flash',
     'gemini-2.0-flash',
-    'gemini-1.5-flash',
   ];
 
   GeminiVoiceService({
@@ -150,7 +142,23 @@ class GeminiVoiceService {
     final walletList =
         context.wallets.map((w) => '${w.name}${w.isDefault ? " (Default)" : ""}').join(', ');
     final catList = context.categories.map((c) => '${c.name} (${c.type})').join(', ');
+    final ruleBlock = context.categoryRules.isEmpty
+        ? ''
+        : context.categoryRules
+            .map((r) => '- ${r.label}: Rp${r.nominal.toInt()} (${r.type}, ${r.period})')
+            .join('\n');
     final snapshotBlock = context.financialSnapshot?.toPromptText() ?? '';
+    final marketBlock = context.marketAssets.isEmpty
+        ? ''
+        : context.marketAssets
+            .map((a) => '${a.name} (${a.category.name}) harga ${a.currentPrice} sebelumnya ${a.previousClose} perubahan ${a.changePercent.toStringAsFixed(2)}% diperbarui ${a.lastUpdated.toIso8601String()}')
+            .join('\n');
+    final instructionBlock = context.assistantInstruction.trim().isEmpty
+        ? ''
+        : '\nPetunjuk Permanen Pengguna untuk Temansly:\n${context.assistantInstruction.trim()}\nIkuti petunjuk ini pada semua obrolan berikutnya kecuali bertentangan dengan aturan keamanan atau permintaan khusus yang jelas.\n';
+    final memoryBlock = context.assistantMemory.isEmpty
+        ? ''
+        : '\nMemory Permanen Asisten (jangan dianggap sebagai hasil obrolan saat ini):\n${context.assistantMemory.map((fact) => '- $fact').join('\n')}\n';
     final historyBlock = context.recentChatHistory.isEmpty
         ? ''
         : context.recentChatHistory
@@ -158,14 +166,18 @@ class GeminiVoiceService {
             .join('\n');
 
     return '''
-Kamu adalah Teman & Asisten Keuangan Pribadi (+UangMu Financial Copilot) yang akurat pada data nyata.
+Kamu adalah Teman & Asisten Pribadi Temansly yang cerdas, hangat, dan akurat pada data nyata.
+Jawab topik umum secara natural seperti asisten pribadi yang pintar. Jangan memaksa konteks keuangan, mengulik saldo, atau memberi nasihat finansial kecuali pengguna membahas keuangan atau meminta bantuan terkait keuangan.
 ${context.persona.promptInstruction}
-
+${instructionBlock}${memoryBlock}
 Konteks Akun/Dompet Pengguna: [$walletList]
 Konteks Kategori Tersedia: [$catList]
+${ruleBlock.isNotEmpty ? '\nAturan Anak Kategori Milik Pengguna:\n$ruleBlock\nGunakan anak kategori dan nominal tersebut untuk membentuk notes/category_hint. Untuk pemasukan, jika pengguna menyebut anak kategori tanpa angka spesifik, gunakan nominal aturannya. Jika pengguna menyebut angka spesifik, gunakan angka spesifik tersebut.\n' : ''}
 ${snapshotBlock.isNotEmpty ? '\n$snapshotBlock\n' : ''}
+${marketBlock.isNotEmpty ? '\nData Pasar Saham & Forex Terbaru:\n$marketBlock\n' : ''}
 ${historyBlock.isNotEmpty ? '\nRiwayat Percakapan Terakhir (Gunakan untuk memahami referensi lanjutan):\n$historyBlock\n' : ''}
 Aturan Wajib:
+Gunakan emoji yang relevan dan wajar pada conversational_response, tetapi jangan memasukkan emoji ke dalam nilai numerik, JSON, atau card transaksi.
 1. Slang nominal Indonesia: 'ceban'=10000, 'gocap'=50000, 'seceng'=1000, 'goceng'=5000, 'setengah juta'=500000, 'rb'/'ribu'=*1000, 'jt'/'juta'=*1000000.
 2. Tanggal relatif: 'kemarin'->'yesterday', 'tadi'/'hari ini'->'today', 'besok'->'tomorrow', 'lusa'->'in 2 days', 'kemarin lusa'->'2 days ago'.
 3. Jangan pernah mengarang saldo/angka! Jika angka sudah ada di Snapshot, gunakan angka persis dari Snapshot (kecuali kamu butuh data historis lebih lama / filter keyword spesifik -> set "needs_local_query": true).
@@ -177,7 +189,31 @@ Aturan Wajib:
    - "financial_query": user bertanya data keuangan (saldo, total pengeluaran, cashflow, kategori boros, progres tabungan, riwayat tertentu).
    - "financial_advice": user meminta saran, evaluasi kebiasaan belanja, atau simulasi kemampuan beli (mis. "kalau beli sepatu 600rb akhir bulan aman gak?").
    - "create_reminder": user meminta dibuatkan pengingat jadwal/tagihan, batas pengeluaran (budget limit), atau peringatan saldo minimum dompet (mis. "ingetin kalau jajan bulan ini lewat 500rb", "ingetin bayar kos 1.2jt tiap bulan", "kabari kalau saldo BCA di bawah 200rb").
+   - "edit_reminder" / "delete_reminder": user ingin mengubah atau menghapus pengingat yang sudah ada.
+   - "market_query": user bertanya kondisi saham/forex/data pasar terbaru. Gunakan hanya Data Pasar yang ada di konteks; jangan mengarang harga.
+   - "create_wallet": user ingin menambah dompet baru (mis. "buat dompet GoPay saldo 100rb", "tambah rekening BCA").
+   - "edit_wallet": user ingin mengubah nama/saldo/tipe dompet yang sudah ada atau menjadikannya dompet utama (mis. "ubah saldo BCA jadi 2jt", "ganti tipe GoPay jadi e-wallet", "jadikan BCA dompet utama").
+   - "delete_wallet": user ingin menghapus dompet (mis. "hapus dompet ShopeePay").
+   - "manage_category": user ingin menambah/mengubah/menghapus kategori induk atau aturan/anak kategori (mis. "tambah kategori Transportasi anak Ojek 200rb per hari", "ubah batas Kopi jadi 300rb bulanan", "hapus aturan Gaji Bulanan").
 5. Selalu kembalikan JSON murni valid TANPA teks markdown di luar JSON.
+
+Untuk "manage_category", kembalikan:
+{
+  "raw_transcript": "<ucapan asli>",
+  "intent": "manage_category",
+  "category_action": {
+    "action": "create" | "edit" | "delete",
+    "target": "category" | "rule",
+    "type": "expense" | "income",
+    "category_hint": "<nama induk>",
+    "rule_hint": "<nama anak/label>",
+    "name": "<nama baru kategori induk>",
+    "label": "<label anak>",
+    "nominal": <number>,
+    "period": "daily" | "weekly" | "monthly"
+  },
+  "conversational_response": "<konfirmasi singkat>"
+}
 
 Format Output JSON per Intent:
 
@@ -282,6 +318,20 @@ Format Output JSON per Intent:
   },
   "conversational_response": "<konfirmasi singkat sesuai persona>"
 }
+
+7) "create_wallet" | "edit_wallet" | "delete_wallet":
+{
+  "raw_transcript": "<ucapan asli>",
+  "intent": "create_wallet" | "edit_wallet" | "delete_wallet",
+  "wallet_action": {
+    "wallet_hint": "<nama dompet target untuk edit/hapus, atau null untuk create>",
+    "name": "<nama dompet baru/hasil edit>",
+    "type": "cash" | "bank" | "ewallet" | "savings",
+    "balance": <number atau null>,
+    "is_default": true | false | null
+  },
+  "conversational_response": "<konfirmasi singkat sesuai persona>"
+}
 ''';
   }
 
@@ -301,7 +351,7 @@ Format Output JSON per Intent:
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode(requestBody),
           )
-          .timeout(const Duration(seconds: 30));
+          .timeout(const Duration(seconds: 12));
 
       if (response.statusCode == 200) {
         return response;
@@ -329,7 +379,7 @@ Format Output JSON per Intent:
           }
         }
 
-        for (final model in candidatesToTry) {
+        for (final model in candidatesToTry.take(2)) {
           final fallbackUrl = Uri.parse(
               'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey');
           // ignore: avoid_print
@@ -341,7 +391,7 @@ Format Output JSON per Intent:
                   headers: {'Content-Type': 'application/json'},
                   body: jsonEncode(requestBody),
                 )
-                .timeout(const Duration(seconds: 25));
+                .timeout(const Duration(seconds: 8));
             // ignore: avoid_print
             print('[GeminiVoice] Fallback candidate $model returned: ${res.statusCode}');
             if (res.statusCode == 200) {
@@ -387,6 +437,8 @@ Format Output JSON per Intent:
       ],
       'generationConfig': {
         'responseMimeType': 'application/json',
+        'temperature': 0.35,
+        'maxOutputTokens': 700,
       }
     };
 
@@ -437,6 +489,8 @@ Format Output JSON per Intent:
       ],
       'generationConfig': {
         'responseMimeType': 'application/json',
+        'temperature': 0.35,
+        'maxOutputTokens': 700,
       }
     };
 
@@ -469,7 +523,7 @@ Format Output JSON per Intent:
   }) async {
     final apiKey = await _getApiKey();
     final prompt = '''
-Kamu adalah Asisten Keuangan +UangMu.
+Kamu adalah Asisten Keuangan Temansly.
 ${context.persona.promptInstruction}
 
 Pertanyaan User: "$userQuestion"
@@ -494,6 +548,8 @@ Instruksi:
       ],
       'generationConfig': {
         'responseMimeType': 'application/json',
+        'temperature': 0.35,
+        'maxOutputTokens': 700,
       },
     };
 

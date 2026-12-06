@@ -13,8 +13,8 @@ class WalletRepositoryImpl implements WalletRepository {
   @override
   Stream<List<WalletModel>> watchWallets() {
     return database.watchAllActiveWallets().map(
-          (entries) => entries.map(_mapToModel).toList(),
-        );
+      (entries) => entries.map(_mapToModel).toList(),
+    );
   }
 
   @override
@@ -67,8 +67,30 @@ class WalletRepositoryImpl implements WalletRepository {
   }
 
   @override
+  Future<void> updateWallet({
+    required String walletId,
+    required String name,
+    required String type,
+    required double balance,
+    double? targetAmount,
+  }) async {
+    await database.updateWalletDetails(
+      walletId: walletId,
+      name: name,
+      type: type,
+      balance: balance,
+      targetAmount: targetAmount,
+    );
+  }
+
+  @override
   Future<void> setDefaultWallet(String walletId) async {
     await database.setDefaultWallet(walletId);
+  }
+
+  @override
+  Future<void> reorderWallets(List<String> walletIds) async {
+    await database.reorderWallets(walletIds);
   }
 
   @override

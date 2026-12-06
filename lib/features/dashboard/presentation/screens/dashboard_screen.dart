@@ -11,6 +11,7 @@ import '../../../reminder/presentation/screens/reminder_screen.dart';
 import '../../../settings/domain/repositories/settings_repository.dart';
 import '../../../wallet/presentation/bloc/wallet_bloc.dart';
 import '../../../wallet/presentation/bloc/wallet_state.dart';
+import '../../../wallet/presentation/screens/wallet_management_screen.dart';
 import '../../../wallet/presentation/widgets/add_wallet_bottom_sheet.dart';
 import '../../../wallet/presentation/widgets/wavy_stacked_wallets_widget.dart';
 
@@ -210,6 +211,12 @@ class DashboardScreen extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => const AddWalletBottomSheet(),
+    );
+  }
+
+  void _openWalletManagement(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const WalletManagementScreen()),
     );
   }
 
@@ -486,6 +493,7 @@ class DashboardScreen extends StatelessWidget {
                       wallets: walletState.wallets,
                       isBalanceHidden: isBalanceHidden,
                       onAddWallet: () => _showAddWalletSheet(context),
+                      onManageWallets: () => _openWalletManagement(context),
                     ),
                   ],
                 ),

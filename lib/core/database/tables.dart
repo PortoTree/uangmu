@@ -5,12 +5,18 @@ class Wallets extends Table {
   TextColumn get id => text()();
   TextColumn get userId => text().nullable()();
   TextColumn get name => text().withLength(min: 1, max: 50)();
-  TextColumn get type => text().withDefault(const Constant('cash'))(); // cash, bank, ewallet, other, savings
+  TextColumn get type => text().withDefault(
+    const Constant('cash'),
+  )(); // cash, bank, ewallet, other, savings
   RealColumn get balance => real().withDefault(const Constant(0.0))();
-  RealColumn get targetAmount => real().nullable()(); // Target tabungan opsional
+  RealColumn get targetAmount =>
+      real().nullable()(); // Target tabungan opsional
   BoolColumn get isDefault => boolean().withDefault(const Constant(false))();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
-  TextColumn get syncStatus => text().withDefault(const Constant('synced'))(); // synced, pending_sync, pending_delete
+  TextColumn get syncStatus => text().withDefault(
+    const Constant('synced'),
+  )(); // synced, pending_sync, pending_delete
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
@@ -28,6 +34,24 @@ class Categories extends Table {
   BoolColumn get isCustom => boolean().withDefault(const Constant(false))();
   TextColumn get syncStatus => text().withDefault(const Constant('synced'))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DataClassName('CategoryRuleEntry')
+class CategoryRules extends Table {
+  TextColumn get id => text()();
+  TextColumn get parentCategoryId => text().references(Categories, #id)();
+  TextColumn get label => text().withLength(min: 1, max: 100)();
+  RealColumn get nominal => real().withDefault(const Constant(0.0))();
+  TextColumn get period =>
+      text().withDefault(const Constant('monthly'))(); // daily, weekly, monthly
+  TextColumn get type => text()(); // income, expense
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  TextColumn get syncStatus => text().withDefault(const Constant('synced'))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -57,9 +81,10 @@ class OfflineVoiceQueues extends Table {
   TextColumn get id => text()();
   TextColumn get localAudioPath => text()();
   DateTimeColumn get recordedAt => dateTime().withDefault(currentDateAndTime)();
-  TextColumn get status => text().withDefault(const Constant('pending'))(); // pending, processing, failed
+  TextColumn get status => text().withDefault(
+    const Constant('pending'),
+  )(); // pending, processing, failed
 
   @override
   Set<Column> get primaryKey => {id};
 }
-

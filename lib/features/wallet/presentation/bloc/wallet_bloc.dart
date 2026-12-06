@@ -12,7 +12,9 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     on<LoadWalletsEvent>(_onLoadWallets);
     on<WalletsUpdatedEvent>(_onWalletsUpdated);
     on<CreateWalletEvent>(_onCreateWallet);
+    on<UpdateWalletEvent>(_onUpdateWallet);
     on<SetDefaultWalletEvent>(_onSetDefaultWallet);
+    on<ReorderWalletsEvent>(_onReorderWallets);
     on<DeleteWalletEvent>(_onDeleteWallet);
 
     // Start watching database changes
@@ -28,26 +30,16 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     emit(state.copyWith(status: WalletStatus.loading));
     try {
       final wallets = await walletRepository.getWallets();
-      emit(state.copyWith(
-        status: WalletStatus.loaded,
-        wallets: wallets,
-      ));
+      emit(state.copyWith(status: WalletStatus.loaded, wallets: wallets));
     } catch (e) {
-      emit(state.copyWith(
-        status: WalletStatus.error,
-        errorMessage: e.toString(),
-      ));
+      emit(
+        state.copyWith(status: WalletStatus.error, errorMessage: e.toString()),
+      );
     }
   }
 
-  void _onWalletsUpdated(
-    WalletsUpdatedEvent event,
-    Emitter<WalletState> emit,
-  ) {
-    emit(state.copyWith(
-      status: WalletStatus.loaded,
-      wallets: event.wallets,
-    ));
+  void _onWalletsUpdated(WalletsUpdatedEvent event, Emitter<WalletState> emit) {
+    emit(state.copyWith(status: WalletStatus.loaded, wallets: event.wallets));
   }
 
   Future<void> _onCreateWallet(
@@ -63,10 +55,28 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
         isDefault: event.isDefault,
       );
     } catch (e) {
-      emit(state.copyWith(
-        status: WalletStatus.error,
-        errorMessage: e.toString(),
-      ));
+      emit(
+        state.copyWith(status: WalletStatus.error, errorMessage: e.toString()),
+      );
+    }
+  }
+
+  Future<void> _onUpdateWallet(
+    UpdateWalletEvent event,
+    Emitter<WalletState> emit,
+  ) async {
+    try {
+      await walletRepository.updateWallet(
+        walletId: event.walletId,
+        name: event.name,
+        type: event.type,
+        balance: event.balance,
+        targetAmount: event.targetAmount,
+      );
+    } catch (e) {
+      emit(
+        state.copyWith(status: WalletStatus.error, errorMessage: e.toString()),
+      );
     }
   }
 
@@ -77,11 +87,19 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     try {
       await walletRepository.setDefaultWallet(event.walletId);
     } catch (e) {
-      emit(state.copyWith(
-        status: WalletStatus.error,
-        errorMessage: e.toString(),
-      ));
+      emit(
+        state.copyWith(status: WalletStatus.error, errorMessage: e.toString()),
+      );
     }
+  }
+
+  Future<void> _onReorderWallets(
+    ReorderWalletsEvent event,
+    Emitter<WalletState> emit,
+  ) async {
+    try {
+      await walletRepository.reorderWallets(event.walletIds);
+    } catch (_) {}
   }
 
   Future<void> _onDeleteWallet(
@@ -91,10 +109,9 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     try {
       await walletRepository.deleteWallet(event.walletId);
     } catch (e) {
-      emit(state.copyWith(
-        status: WalletStatus.error,
-        errorMessage: e.toString(),
-      ));
+      emit(
+        state.copyWith(status: WalletStatus.error, errorMessage: e.toString()),
+      );
     }
   }
 
@@ -104,4 +121,3 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
     return super.close();
   }
 }
-

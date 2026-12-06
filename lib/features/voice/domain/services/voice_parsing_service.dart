@@ -99,6 +99,43 @@ class VoiceParsingService {
             suggestedFollowups: followups,
           );
 
+        case 'edit_reminder':
+          final reminderMap = decoded['reminder'] is Map<String, dynamic>
+              ? decoded['reminder'] as Map<String, dynamic>
+              : decoded;
+          final reminder = _parseReminderDraft(reminderMap, context, now);
+          return ParsedVoiceResult(
+            rawTranscript: effectiveTranscript,
+            intent: VoiceIntent.editReminder,
+            conversationalResponse: conversationalResponse,
+            reminder: reminder,
+            visualCard: visualCard,
+            suggestedFollowups: followups,
+          );
+
+        case 'delete_reminder':
+          final reminderMap = decoded['reminder'] is Map<String, dynamic>
+              ? decoded['reminder'] as Map<String, dynamic>
+              : decoded;
+          final reminder = _parseReminderDraft(reminderMap, context, now);
+          return ParsedVoiceResult(
+            rawTranscript: effectiveTranscript,
+            intent: VoiceIntent.deleteReminder,
+            conversationalResponse: conversationalResponse,
+            reminder: reminder,
+            visualCard: visualCard,
+            suggestedFollowups: followups,
+          );
+
+        case 'market_query':
+          return ParsedVoiceResult(
+            rawTranscript: effectiveTranscript,
+            intent: VoiceIntent.financialQuery,
+            conversationalResponse: conversationalResponse,
+            visualCard: visualCard,
+            suggestedFollowups: followups,
+          );
+
         case 'create_reminder':
           final reminderMap = decoded['reminder'] is Map<String, dynamic>
               ? decoded['reminder'] as Map<String, dynamic>
@@ -113,6 +150,69 @@ class VoiceParsingService {
             suggestedFollowups: followups,
           );
 
+        case 'manage_category':
+        case 'category_action':
+          final categoryMap = decoded['category_action'] is Map<String, dynamic>
+              ? decoded['category_action'] as Map<String, dynamic>
+              : decoded;
+          final action = ParsedCategoryAction.fromJson(categoryMap);
+          final categoryId = action.categoryHint == null
+              ? null
+              : _resolveCategoryId(action.categoryHint, action.type, context.categories);
+          final ruleId = action.ruleHint == null
+              ? null
+              : context.categoryRules
+                  .where((rule) => rule.label.toLowerCase().contains(action.ruleHint!.toLowerCase()) ||
+                      action.ruleHint!.toLowerCase().contains(rule.label.toLowerCase()))
+                  .firstOrNull
+                  ?.id;
+          return ParsedVoiceResult(
+            rawTranscript: effectiveTranscript,
+            intent: VoiceIntent.manageCategory,
+            conversationalResponse: conversationalResponse,
+            categoryAction: ParsedCategoryAction(
+              action: action.action,
+              target: action.target,
+              type: action.type,
+              categoryHint: action.categoryHint,
+              resolvedCategoryId: categoryId,
+              ruleHint: action.ruleHint,
+              resolvedRuleId: ruleId,
+              name: action.name,
+              label: action.label,
+              nominal: action.nominal,
+              period: action.period,
+            ),
+            visualCard: visualCard,
+            suggestedFollowups: followups,
+          );
+
+        case 'create_wallet':
+        case 'edit_wallet':
+        case 'delete_wallet':
+          final action = intentStr == 'create_wallet'
+              ? 'create'
+              : intentStr == 'edit_wallet'
+                  ? 'edit'
+                  : 'delete';
+          final walletMap = decoded['wallet_action'] is Map<String, dynamic>
+              ? decoded['wallet_action'] as Map<String, dynamic>
+              : decoded;
+          final walletAction = _parseWalletAction(walletMap, action, context.wallets);
+          final intent = switch (action) {
+            'create' => VoiceIntent.createWallet,
+            'edit' => VoiceIntent.editWallet,
+            _ => VoiceIntent.deleteWallet,
+          };
+          return ParsedVoiceResult(
+            rawTranscript: effectiveTranscript,
+            intent: intent,
+            conversationalResponse: conversationalResponse,
+            walletAction: walletAction,
+            visualCard: visualCard,
+            suggestedFollowups: followups,
+          );
+
         case 'record_transaction':
           final rawTxList = decoded['transactions'];
           final List<ParsedTransactionItem> items = [];
@@ -120,16 +220,16 @@ class VoiceParsingService {
           if (rawTxList is List) {
             for (final item in rawTxList) {
               if (item is Map<String, dynamic>) {
-                items.add(_parseTransactionItem(item, context.wallets, context.categories, now));
+                items.add(_parseTransactionItem(item, context, now, rawTranscript));
               }
             }
           } else if (decoded['transaction'] is Map<String, dynamic>) {
             items.add(
               _parseTransactionItem(
                 decoded['transaction'] as Map<String, dynamic>,
-                context.wallets,
-                context.categories,
+                context,
                 now,
+                rawTranscript,
               ),
             );
           }
@@ -250,6 +350,38 @@ class VoiceParsingService {
       resolvedWalletId: resolvedWalletId,
       resolvedWalletName: resolvedWalletName,
       resolvedScheduledAt: scheduledAt,
+    );
+  }
+
+  ParsedWalletAction _parseWalletAction(
+    Map<String, dynamic> json,
+    String action,
+    List<WalletModel> wallets,
+  ) {
+    final walletHint = (json['wallet_hint'] ?? json['walletHint']) as String?;
+    final nameRaw = (json['name'] as String?)?.trim();
+    final typeRaw = ((json['type'] as String?) ?? 'cash').trim().toLowerCase();
+    final allowedTypes = {'cash', 'bank', 'ewallet', 'savings'};
+    final type = allowedTypes.contains(typeRaw) ? typeRaw : 'cash';
+    final balance = _asDouble(json['balance']);
+    final isDefault = json['is_default'] as bool? ?? json['isDefault'] as bool?;
+
+    String? resolvedId;
+    String? resolvedName;
+    if (action != 'create' && walletHint != null && walletHint.trim().isNotEmpty) {
+      resolvedId = _resolveWalletIdOrNull(walletHint, wallets);
+      resolvedName = wallets.where((w) => w.id == resolvedId).firstOrNull?.name;
+    }
+
+    return ParsedWalletAction(
+      action: action,
+      walletHint: walletHint,
+      resolvedWalletId: resolvedId,
+      resolvedWalletName: resolvedName ?? walletHint,
+      name: (nameRaw != null && nameRaw.isNotEmpty) ? nameRaw : resolvedName ?? walletHint,
+      type: type,
+      balance: balance,
+      isDefault: isDefault,
     );
   }
 
@@ -397,17 +529,36 @@ class VoiceParsingService {
 
   ParsedTransactionItem _parseTransactionItem(
     Map<String, dynamic> json,
-    List<WalletModel> wallets,
-    List<CategoryModel> categories,
+    VoiceParsingContext context,
     DateTime referenceDate,
+    String rawTranscript,
   ) {
+    final wallets = context.wallets;
+    final categories = context.categories;
     final typeStr = (json['type'] as String? ?? 'expense').toLowerCase();
     final type = TransactionType.fromString(typeStr);
-    final amount = (json['amount'] as num?)?.toDouble() ?? 0.0;
+    var amount = (json['amount'] as num?)?.toDouble() ?? 0.0;
     final notes = (json['notes'] as String? ?? '').trim();
     final categoryHint = json['category_hint'] as String?;
     final walletHint = json['wallet_hint'] as String?;
     final relativeDateStr = json['relative_date'] as String?;
+
+    if (amount <= 0 && type == TransactionType.income) {
+      final haystack = '${notes.toLowerCase()} ${rawTranscript.toLowerCase()} ${rawTranscriptHint(context.recentChatHistory)}';
+      CategoryRuleModel? match;
+      for (final rule in context.categoryRules) {
+        if (rule.type != 'income' || rule.nominal <= 0) continue;
+        final label = rule.label.toLowerCase().trim();
+        final labelWords = label.split(RegExp(r'\s+')).where((word) => word.length >= 3);
+        final matchesLabel = haystack.contains(label) ||
+            labelWords.any((word) => haystack.contains(word));
+        if (label.isNotEmpty && matchesLabel) {
+          match = rule;
+          break;
+        }
+      }
+      if (match != null) amount = match.nominal;
+    }
 
     final resolvedWalletId = _resolveWalletId(walletHint, wallets);
     final resolvedCategoryId = _resolveCategoryId(categoryHint, type.name, categories);
@@ -424,6 +575,10 @@ class VoiceParsingService {
       resolvedCategoryId: resolvedCategoryId,
       resolvedDate: resolvedDate,
     );
+  }
+
+  String rawTranscriptHint(List<VoiceChatTurn> history) {
+    return history.where((turn) => turn.role == 'user').map((turn) => turn.text).join(' ').toLowerCase();
   }
 
   String? _resolveWalletIdOrNull(String? hint, List<WalletModel> wallets) {

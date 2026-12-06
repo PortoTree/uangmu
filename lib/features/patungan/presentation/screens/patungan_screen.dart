@@ -138,7 +138,7 @@ class _PatunganScreenState extends State<PatunganScreen> {
     }
 
     final title = _titleController.text.trim().isEmpty
-        ? 'Patungan +UangMu'
+        ? 'Patungan Temansly'
         : _titleController.text.trim();
     final buffer = StringBuffer()
       ..writeln('*$title*')
@@ -199,7 +199,7 @@ class _PatunganScreenState extends State<PatunganScreen> {
           key: fieldKey,
           controller: controller,
           keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          inputFormatters: [ThousandSeparatorInputFormatter()],
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
             hintText: hint,

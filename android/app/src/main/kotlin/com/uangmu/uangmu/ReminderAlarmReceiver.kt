@@ -52,7 +52,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     "Pengingat Keuangan ($safeSound)",
                     NotificationManager.IMPORTANCE_HIGH,
                 ).apply {
-                    description = "Notifikasi pengingat jadwal, batas belanja, boros & target tabungan +UangMu"
+                    description = "Notifikasi pengingat jadwal, batas belanja, boros & target tabungan Temansly"
                     enableVibration(true)
                     setShowBadge(true)
                     if (resId != 0) {

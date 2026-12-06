@@ -1,6 +1,7 @@
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../transaction/domain/models/transaction_model.dart';
 import '../../../wallet/domain/models/wallet_model.dart';
+import '../../../category/domain/models/category_model.dart';
 import '../../data/services/reminder_storage.dart';
 
 class SmartAlertNotification {
@@ -67,6 +68,7 @@ class SmartReminderEvaluator {
     required List<WalletModel> wallets,
     required List<TransactionModel> transactions,
     required Set<String> triggeredKeys,
+    List<CategoryRuleModel> categoryRules = const [],
     DateTime? referenceDate,
   }) {
     final now = referenceDate ?? DateTime.now();
@@ -194,7 +196,60 @@ class SmartReminderEvaluator {
       }
     }
 
-    // 2. Auto-detect overspending spike today vs prior daily average
+    // 2. Evaluate category child rules configured in Kelola Kategori
+    for (final rule in categoryRules) {
+      if (!rule.isActive || rule.type != 'expense' || rule.nominal <= 0) continue;
+
+      final (periodStart, periodKey) = switch (rule.period) {
+        'daily' => (todayStart, dayKey),
+        'weekly' => (weekStart, weekKey),
+        _ => (monthStart, monthKey),
+      };
+
+      final spent = expenseTxs.where((tx) {
+        if (tx.transactionDate.isBefore(periodStart) ||
+            !tx.transactionDate.isBefore(tomorrowStart)) {
+          return false;
+        }
+        final normalizedLabel = rule.label.toLowerCase().trim();
+        final matchesChild = normalizedLabel.isNotEmpty && (
+          (tx.notes ?? '').toLowerCase().contains(normalizedLabel) ||
+          (tx.rawVoiceTranscript ?? '').toLowerCase().contains(normalizedLabel)
+        );
+        return tx.categoryId == rule.parentCategoryId && matchesChild;
+      }).fold<double>(0.0, (sum, tx) => sum + tx.amount);
+
+      final pct = spent / rule.nominal * 100;
+      final isExceeded = spent >= rule.nominal;
+      final statusKey = '${rule.id}_${isExceeded ? 100 : 80}_${periodKey}';
+      statuses[rule.id] = RuleEvaluationStatus(
+        reminderId: rule.id,
+        currentValue: spent,
+        targetValue: rule.nominal,
+        isWarning: !isExceeded && pct >= 80,
+        isExceeded: isExceeded,
+        statusLabel:
+            '${CurrencyFormatter.format(spent)} / ${CurrencyFormatter.format(rule.nominal)} (${pct.toStringAsFixed(0)}%)',
+      );
+
+      if ((isExceeded || pct >= 80) && !updatedKeys.contains(statusKey)) {
+        updatedKeys.add(statusKey);
+        alerts.add(
+          SmartAlertNotification(
+            cooldownKey: statusKey,
+            reminderId: rule.id,
+            title: isExceeded
+                ? 'Batas Terlewati: ${rule.label}'
+                : 'Mendekati Batas (${pct.toStringAsFixed(0)}%): ${rule.label}',
+            body:
+                'Pengeluaran sudah ${CurrencyFormatter.format(spent)} dari maksimal ${CurrencyFormatter.format(rule.nominal)}.',
+            triggeredAt: now,
+          ),
+        );
+      }
+    }
+
+    // 3. Auto-detect overspending spike today vs prior daily average
     double todayExpense = 0.0;
     final priorByDay = <String, double>{};
     for (final tx in expenseTxs) {

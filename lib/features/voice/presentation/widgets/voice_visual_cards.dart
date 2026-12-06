@@ -918,6 +918,93 @@ class ReminderConfirmationCard extends StatelessWidget {
   }
 }
 
+class WalletActionConfirmationCard extends StatelessWidget {
+  final ParsedWalletAction action;
+  final bool isSaved;
+  final bool isCancelled;
+  final VoidCallback onConfirm;
+  final VoidCallback onCancel;
+
+  const WalletActionConfirmationCard({
+    super.key,
+    required this.action,
+    required this.isSaved,
+    required this.isCancelled,
+    required this.onConfirm,
+    required this.onCancel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDelete = action.action == 'delete';
+    final title = switch (action.action) {
+      'create' => 'Konfirmasi Tambah Dompet',
+      'edit' => 'Konfirmasi Ubah Dompet',
+      _ => 'Konfirmasi Hapus Dompet',
+    };
+    final confirmLabel = switch (action.action) {
+      'create' => 'Tambah Dompet',
+      'edit' => 'Simpan Perubahan',
+      _ => 'Hapus Dompet',
+    };
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            action.name ?? action.resolvedWalletName ?? action.walletHint ?? 'Dompet',
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Tipe: ${action.type ?? '-'}'
+            '${action.balance != null ? ' · Saldo: ${CurrencyFormatter.format(action.balance!)}' : ''}',
+            style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+          ),
+          const SizedBox(height: 10),
+          if (isCancelled)
+            _StatusBadge(
+              label: 'Aksi Dibatalkan',
+              bgColor: Colors.grey.shade100,
+              borderColor: Colors.grey.shade300,
+              textColor: Colors.grey.shade700,
+              icon: Icons.close_rounded,
+            )
+          else if (isSaved)
+            _StatusBadge(
+              label: 'Sudah Diterapkan ✓',
+              bgColor: const Color(0xFFECFDF5),
+              borderColor: const Color(0xFFA7F3D0),
+              textColor: const Color(0xFF047857),
+              icon: Icons.verified_rounded,
+            )
+          else
+            _ConfirmCancelButtons(
+              confirmLabel: confirmLabel,
+              confirmIcon: isDelete ? Icons.delete_rounded : Icons.check_rounded,
+              confirmColor: isDelete ? Colors.redAccent : const Color(0xFF10B981),
+              onConfirm: onConfirm,
+              onCancel: onCancel,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ConfirmCancelButtons extends StatelessWidget {
   final String confirmLabel;
   final IconData confirmIcon;

@@ -12,7 +12,14 @@ abstract class WalletRepository {
     bool isDefault = false,
   });
   Future<void> updateBalance(String walletId, double newBalance);
+  Future<void> updateWallet({
+    required String walletId,
+    required String name,
+    required String type,
+    required double balance,
+    double? targetAmount,
+  });
   Future<void> setDefaultWallet(String walletId);
+  Future<void> reorderWallets(List<String> walletIds);
   Future<void> deleteWallet(String walletId);
 }
-

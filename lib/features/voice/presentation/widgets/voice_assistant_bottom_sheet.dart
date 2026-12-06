@@ -8,6 +8,8 @@ import 'package:uangmu/features/category/domain/models/category_model.dart';
 import 'package:uangmu/features/category/domain/repositories/category_repository.dart';
 import 'package:uangmu/features/reminder/data/services/reminder_notification_service.dart';
 import 'package:uangmu/features/reminder/data/services/reminder_storage.dart';
+import 'package:uangmu/features/market/domain/models/market_asset.dart';
+import 'package:uangmu/features/market/domain/repositories/market_repository.dart';
 import 'package:uangmu/features/settings/domain/repositories/settings_repository.dart';
 import 'package:uangmu/features/settings/presentation/screens/settings_screen.dart';
 import 'package:uangmu/features/transaction/domain/models/transaction_model.dart';
@@ -15,7 +17,9 @@ import 'package:uangmu/features/transaction/domain/repositories/transaction_repo
 import 'package:uangmu/features/transaction/presentation/bloc/transaction_bloc.dart';
 import 'package:uangmu/features/transaction/presentation/bloc/transaction_event.dart';
 import 'package:uangmu/features/wallet/presentation/bloc/wallet_bloc.dart';
+import 'package:uangmu/features/wallet/presentation/bloc/wallet_event.dart';
 import '../../data/services/voice_chat_storage.dart';
+import '../../data/services/assistant_memory_storage.dart';
 import '../../domain/models/ai_persona.dart';
 import '../../domain/models/parsed_voice_result.dart';
 import '../../domain/models/voice_chat_message.dart';
@@ -68,8 +72,10 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
   bool _isCheckingApiKey = true;
   bool _isByokEnabled = true;
   bool _hasApiKey = false;
+  bool _autoConfirmEnabled = false;
   AiPersona _activePersona = AiPersona.supportiveFriend;
 
+  final AssistantMemoryStorage _memoryStorage = const AssistantMemoryStorage();
   VoiceChatStorage get _storage => widget.chatStorage ?? const VoiceChatStorage();
   bool get _isApiKeyReady => _isByokEnabled && _hasApiKey;
   bool get _hasUserHistory => _messages.any(
@@ -119,7 +125,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
       id: _nextId(),
       role: VoiceChatRole.ai,
       text:
-          'Halo! Aku asisten +UangMu. Kirim pesan suara atau ketik transaksimu di bawah—bisa catat banyak transaksi sekaligus atau tanya kondisi keuanganmu.',
+          'Halo! Aku asisten Temansly. Kirim pesan suara atau ketik transaksimu di bawah—bisa catat banyak transaksi sekaligus atau tanya kondisi keuanganmu.',
     );
   }
 
@@ -127,6 +133,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     final byok = await widget.settingsRepository.isByokEnabled();
     final key = await widget.settingsRepository.getGeminiApiKey();
     final persona = await widget.settingsRepository.getAiPersona();
+    final autoConfirm = await widget.settingsRepository.isAutoConfirmEnabled();
     final hasKey = key != null && key.trim().isNotEmpty;
 
     if (!mounted) return;
@@ -135,6 +142,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
         _isByokEnabled = byok;
         _hasApiKey = hasKey;
         _activePersona = persona;
+        _autoConfirmEnabled = autoConfirm;
         _isCheckingApiKey = false;
       });
       return;
@@ -162,6 +170,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
       _isByokEnabled = byok;
       _hasApiKey = hasKey;
       _activePersona = persona;
+      _autoConfirmEnabled = autoConfirm;
       _isCheckingApiKey = false;
       _shortcuts = loadedShortcuts;
       if (loadedMessages.isNotEmpty && !_hasUserHistory) {
@@ -185,6 +194,17 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
         }
       }
     });
+
+    if (_autoConfirmEnabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        for (final msg in List<VoiceChatMessage>.from(_messages)) {
+          if (!msg.isSaved && !msg.isCancelled) {
+            _maybeAutoConfirm(msg.id);
+          }
+        }
+      });
+    }
 
     if (widget.initialMode == 'text') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -303,6 +323,19 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
         )
         .toList();
 
+    final marketRepo = context.read<MarketRepository>();
+    final settingsRepo = context.read<SettingsRepository>();
+    final assistantInstruction = await settingsRepo.getAssistantInstruction();
+    final assistantMemory = await _memoryStorage.loadMemory();
+    List<CategoryRuleModel> categoryRules = const [];
+    try {
+      categoryRules = await context.read<CategoryRepository>().getAllCategoryRules();
+    } catch (_) {}
+    List<MarketAsset> marketAssets = const [];
+    try {
+      marketAssets = await marketRepo.getAllAssets();
+    } catch (_) {}
+
     return VoiceParsingContext(
       wallets: wallets,
       categories: _cachedCategories,
@@ -310,6 +343,10 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
       financialSnapshot: snapshot,
       recentChatHistory: recentTurns,
       recentTransactions: snapshot.recentTransactions,
+      marketAssets: marketAssets,
+      categoryRules: categoryRules,
+      assistantInstruction: assistantInstruction,
+      assistantMemory: assistantMemory,
     );
   }
 
@@ -542,7 +579,15 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
         _messages.add(VoiceChatMessage.fromParsedVoiceResult(result, id: _nextId()));
       });
       _persistMessages();
+      unawaited(_memoryStorage.rememberTurn(
+        userText: result.rawTranscript,
+        assistantText: result.conversationalResponse ?? '',
+      ).catchError((_) {}));
       _scrollToBottom();
+      final newMsgId = _messages.isNotEmpty ? _messages.last.id : null;
+      if (newMsgId != null) {
+        _maybeAutoConfirm(newMsgId);
+      }
       return;
     }
 
@@ -563,6 +608,172 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
       _persistMessages();
       _scrollToBottom();
     }
+  }
+
+  Future<void> _maybeAutoConfirm(String messageId) async {
+    if (!_autoConfirmEnabled || !mounted) return;
+    final msg = _messages.where((m) => m.id == messageId).firstOrNull;
+    if (msg == null || msg.isSaved || msg.isCancelled) return;
+
+    switch (msg.intent) {
+      case VoiceIntent.recordTransaction:
+        if (msg.transactions.isNotEmpty) {
+          await _saveMessageTransactions(messageId);
+        }
+        break;
+      case VoiceIntent.transferWallet:
+        await _confirmTransfer(messageId);
+        break;
+      case VoiceIntent.editTransaction:
+      case VoiceIntent.deleteTransaction:
+        await _confirmMutation(messageId);
+        break;
+      case VoiceIntent.createReminder:
+      case VoiceIntent.editReminder:
+      case VoiceIntent.deleteReminder:
+        await _confirmReminder(messageId);
+        break;
+      case VoiceIntent.manageCategory:
+        await _confirmCategoryAction(messageId);
+        break;
+      case VoiceIntent.createWallet:
+      case VoiceIntent.editWallet:
+      case VoiceIntent.deleteWallet:
+        await _confirmWalletAction(messageId);
+        break;
+      default:
+        break;
+    }
+  }
+
+  Future<void> _confirmCategoryAction(String messageId) async {
+    final msgIndex = _messages.indexWhere((m) => m.id == messageId);
+    if (msgIndex == -1) return;
+    final msg = _messages[msgIndex];
+    final action = msg.categoryAction;
+    if (action == null || msg.isSaved || msg.isCancelled) return;
+
+    final repo = context.read<CategoryRepository>();
+    try {
+      if (action.target == 'category') {
+        if (action.action == 'create') {
+          await repo.createCustomCategory(
+            name: action.name ?? action.categoryHint ?? action.label ?? '',
+            type: action.type,
+          );
+        } else if (action.action == 'edit' && action.resolvedCategoryId != null) {
+          await repo.updateCategory(
+            categoryId: action.resolvedCategoryId!,
+            name: action.name ?? action.label ?? action.categoryHint ?? '',
+          );
+        } else if (action.action == 'delete' && action.resolvedCategoryId != null) {
+          await repo.deleteCategory(action.resolvedCategoryId!);
+        }
+      } else {
+        if (action.action == 'create') {
+          var categoryId = action.resolvedCategoryId;
+          if (categoryId == null && (action.categoryHint ?? '').trim().isNotEmpty) {
+            final category = await repo.findCategoryByKeyword(action.categoryHint!, action.type);
+            if (category != null) categoryId = category.id;
+            categoryId ??= (await repo.createCustomCategory(
+              name: action.categoryHint!,
+              type: action.type,
+            )).id;
+          }
+          if (categoryId != null) {
+            await repo.createCategoryRule(
+              parentCategoryId: categoryId,
+              label: action.label ?? action.ruleHint ?? '',
+              nominal: action.nominal,
+              period: action.period,
+              type: action.type,
+            );
+          }
+        } else if (action.action == 'edit' && action.resolvedRuleId != null) {
+          await repo.updateCategoryRule(
+            ruleId: action.resolvedRuleId!,
+            label: action.label ?? action.ruleHint ?? '',
+            nominal: action.nominal,
+            period: action.period,
+          );
+        } else if (action.action == 'delete' && action.resolvedRuleId != null) {
+          await repo.deleteCategoryRule(action.resolvedRuleId!);
+        }
+      }
+
+      setState(() {
+        _messages[msgIndex] = msg.copyWith(isSaved: true);
+      });
+      await _persistMessages();
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('Kategori berhasil diperbarui.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('Kategori gagal diperbarui.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _confirmWalletAction(String messageId) async {
+    final msgIndex = _messages.indexWhere((m) => m.id == messageId);
+    if (msgIndex == -1) return;
+    final msg = _messages[msgIndex];
+    final action = msg.walletAction;
+    if (action == null || msg.isSaved || msg.isCancelled) return;
+
+    final walletBloc = context.read<WalletBloc>();
+    switch (action.action) {
+      case 'create':
+        final name = (action.name ?? action.walletHint ?? '').trim();
+        if (name.isEmpty) return;
+        walletBloc.add(
+          CreateWalletEvent(
+            name: name,
+            type: action.type ?? 'cash',
+            initialBalance: action.balance ?? 0,
+          ),
+        );
+        break;
+      case 'edit':
+        final walletId = action.resolvedWalletId;
+        if (walletId == null) return;
+        final existing = walletBloc.state.wallets.where((w) => w.id == walletId).firstOrNull;
+        if (existing == null) return;
+        walletBloc.add(
+          UpdateWalletEvent(
+            walletId: walletId,
+            name: (action.name ?? existing.name).trim(),
+            type: action.type ?? existing.type,
+            balance: action.balance ?? existing.balance,
+            targetAmount: existing.targetAmount,
+          ),
+        );
+        break;
+      case 'delete':
+        final walletId = action.resolvedWalletId;
+        if (walletId == null) return;
+        walletBloc.add(DeleteWalletEvent(walletId));
+        break;
+      default:
+        return;
+    }
+
+    setState(() {
+      _messages[msgIndex] = msg.copyWith(isSaved: true);
+    });
+    await _persistMessages();
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(
+        content: Text('Aksi dompet berhasil diterapkan.'),
+        backgroundColor: Color(0xFF10B981),
+      ),
+    );
   }
 
   Future<void> _saveMessageTransactions(String messageId) async {
@@ -729,13 +940,54 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
       walletName: draft.resolvedWalletName ?? draft.walletHint,
     );
 
-    await reminderStorage.saveReminders([...existing, newItem]);
-    if (type == ReminderType.scheduledBill) {
+    final titleKey = draft.title.trim().toLowerCase();
+    if (msg.intent == VoiceIntent.deleteReminder) {
+      final remaining = existing.where((item) {
+        final sameTitle = titleKey.isNotEmpty &&
+            item.title.toLowerCase().contains(titleKey);
+        return !sameTitle;
+      }).toList();
+      await reminderStorage.saveReminders(remaining);
+    } else if (msg.intent == VoiceIntent.editReminder) {
+      var updated = false;
+      final remaining = existing.map((item) {
+        final sameTitle = titleKey.isNotEmpty &&
+            item.title.toLowerCase().contains(titleKey);
+        if (!sameTitle || updated) return item;
+        updated = true;
+        return item.copyWith(
+          title: draft.title,
+          amount: draft.amount,
+          frequency: freq,
+          scheduledAt: draft.resolvedScheduledAt,
+          type: type,
+          categoryId: draft.resolvedCategoryId,
+          categoryName: draft.resolvedCategoryName ?? draft.categoryHint,
+          walletId: draft.resolvedWalletId,
+          walletName: draft.resolvedWalletName ?? draft.walletHint,
+          isEnabled: true,
+        );
+      }).toList();
+      await reminderStorage.saveReminders(updated ? remaining : [...remaining, newItem]);
+    } else {
+      await reminderStorage.saveReminders([...existing, newItem]);
+    }
+
+    if (type == ReminderType.scheduledBill &&
+        msg.intent != VoiceIntent.deleteReminder) {
       await notifService.scheduleReminder(newItem, settings);
     } else if (mounted) {
       final wallets = context.read<WalletBloc>().state.wallets;
       final txs = context.read<TransactionBloc>().state.transactions;
-      await notifService.evaluateAndNotify(wallets: wallets, transactions: txs);
+      List<CategoryRuleModel> categoryRules = const [];
+      try {
+        categoryRules = await context.read<CategoryRepository>().getAllCategoryRules();
+      } catch (_) {}
+      await notifService.evaluateAndNotify(
+        wallets: wallets,
+        transactions: txs,
+        categoryRules: categoryRules,
+      );
     }
 
     if (!mounted) return;
@@ -902,8 +1154,9 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                     TextField(
                       controller: amountController,
                       keyboardType: TextInputType.number,
+                      inputFormatters: [ThousandSeparatorInputFormatter()],
                       decoration: InputDecoration(
-                        labelText: 'Nominal (Rp)',
+                        labelText: 'Nominal',
                         prefixText: 'Rp ',
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
@@ -1311,7 +1564,7 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'AI Asisten UangMu',
+                      'AI Asisten Temansly',
                       style:
                           TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87),
                       maxLines: 1,
@@ -1891,6 +2144,33 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     );
   }
 
+  List<TextSpan> _buildBoldNominalSpans(String text) {
+    final matches = RegExp(
+      r'(Rp\.?\s*[0-9][0-9\.\,]*|[0-9][0-9\.\,]*\s*(?:ribu|juta|miliar|triliun))',
+      caseSensitive: false,
+    ).allMatches(text);
+    if (matches.isEmpty) {
+      return [TextSpan(text: text)];
+    }
+
+    final spans = <TextSpan>[];
+    var cursor = 0;
+    for (final match in matches) {
+      if (match.start > cursor) {
+        spans.add(TextSpan(text: text.substring(cursor, match.start)));
+      }
+      spans.add(TextSpan(
+        text: match.group(0),
+        style: const TextStyle(fontWeight: FontWeight.w800),
+      ));
+      cursor = match.end;
+    }
+    if (cursor < text.length) {
+      spans.add(TextSpan(text: text.substring(cursor)));
+    }
+    return spans;
+  }
+
   Widget _buildAiBubbleContent(VoiceChatMessage msg) {
     if (msg.role == VoiceChatRole.error) {
       return Column(
@@ -1927,15 +2207,28 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          msg.text,
-          style: const TextStyle(
-            color: Colors.black87,
-            fontSize: 13.5,
-            height: 1.4,
-          ),
-        ),
-        if (msg.visualCard != null) ...[
+        msg.intent == VoiceIntent.financialQuery
+            ? Text.rich(
+                TextSpan(
+                  style: const TextStyle(
+                    color: Colors.black87,
+                    fontSize: 13.5,
+                    height: 1.4,
+                  ),
+                  children: _buildBoldNominalSpans(msg.text),
+                ),
+              )
+            : Text(
+                msg.text,
+                style: const TextStyle(
+                  color: Colors.black87,
+                  fontSize: 13.5,
+                  height: 1.4,
+                ),
+              ),
+        if (msg.visualCard != null &&
+            msg.intent != VoiceIntent.financialQuery &&
+            msg.intent != VoiceIntent.financialAdvice) ...[
           const SizedBox(height: 10),
           AiVisualCardWidget(data: msg.visualCard!),
         ],
@@ -1981,13 +2274,49 @@ class _VoiceAssistantBottomSheetState extends State<VoiceAssistantBottomSheet> {
             onCancel: () => _cancelAction(msg.id),
           ),
         ],
-        if (msg.intent == VoiceIntent.createReminder && msg.reminder != null) ...[
+        if ((msg.intent == VoiceIntent.createReminder ||
+                msg.intent == VoiceIntent.editReminder ||
+                msg.intent == VoiceIntent.deleteReminder) &&
+            msg.reminder != null) ...[
           const SizedBox(height: 10),
           ReminderConfirmationCard(
             reminder: msg.reminder!,
             isSaved: msg.isSaved,
             isCancelled: msg.isCancelled,
             onConfirm: () => _confirmReminder(msg.id),
+            onCancel: () => _cancelAction(msg.id),
+          ),
+        ],
+        if (msg.intent == VoiceIntent.manageCategory && msg.categoryAction != null) ...[
+          const SizedBox(height: 10),
+          if (!msg.isSaved)
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () => _confirmCategoryAction(msg.id),
+                icon: const Icon(Icons.check_circle_rounded, size: 18),
+                label: const Text('Konfirmasi Perubahan Kategori'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF10B981),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            )
+          else
+            const Text('Sudah diperbarui ✓'),
+        ],
+        if ((msg.intent == VoiceIntent.createWallet ||
+                msg.intent == VoiceIntent.editWallet ||
+                msg.intent == VoiceIntent.deleteWallet) &&
+            msg.walletAction != null) ...[
+          const SizedBox(height: 10),
+          WalletActionConfirmationCard(
+            action: msg.walletAction!,
+            isSaved: msg.isSaved,
+            isCancelled: msg.isCancelled,
+            onConfirm: () => _confirmWalletAction(msg.id),
             onCancel: () => _cancelAction(msg.id),
           ),
         ],

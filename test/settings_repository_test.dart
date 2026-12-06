@@ -43,15 +43,37 @@ void main() {
       expect(disabled, isFalse);
     });
 
-    test('should default AI persona to supportiveFriend and persist updates', () async {
-      expect(await settingsRepo.getAiPersona(), AiPersona.supportiveFriend);
+    test(
+      'should default AI persona to supportiveFriend and persist updates',
+      () async {
+        expect(await settingsRepo.getAiPersona(), AiPersona.supportiveFriend);
 
-      await settingsRepo.setAiPersona(AiPersona.strictCoach);
-      expect(await settingsRepo.getAiPersona(), AiPersona.strictCoach);
+        await settingsRepo.setAiPersona(AiPersona.strictCoach);
+        expect(await settingsRepo.getAiPersona(), AiPersona.strictCoach);
 
-      await settingsRepo.setAiPersona(AiPersona.professionalConcise);
-      expect(await settingsRepo.getAiPersona(), AiPersona.professionalConcise);
+        await settingsRepo.setAiPersona(AiPersona.professionalConcise);
+        expect(
+          await settingsRepo.getAiPersona(),
+          AiPersona.professionalConcise,
+        );
+      },
+    );
+
+    test('should manage auto-confirm toggle', () async {
+      expect(await settingsRepo.isAutoConfirmEnabled(), isFalse);
+      await settingsRepo.setAutoConfirmEnabled(true);
+      expect(await settingsRepo.isAutoConfirmEnabled(), isTrue);
+      await settingsRepo.setAutoConfirmEnabled(false);
+      expect(await settingsRepo.isAutoConfirmEnabled(), isFalse);
+    });
+
+    test('should read auto-confirm value saved with the legacy key', () async {
+      FlutterSecureStorage.setMockInitialValues({
+        'ai_auto_confirm_enabled': 'true',
+      });
+      settingsRepo = SettingsRepositoryImpl();
+
+      expect(await settingsRepo.isAutoConfirmEnabled(), isTrue);
     });
   });
 }
-

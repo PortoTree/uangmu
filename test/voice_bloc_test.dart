@@ -104,6 +104,9 @@ class FakeGeminiVoiceService extends GeminiVoiceService {
 
 class _DummySettingsRepo implements SettingsRepository {
   @override
+  Future<bool> isAutoConfirmEnabled() async => false;
+
+  @override
   Future<void> clearGeminiApiKey() async {}
   @override
   Future<String?> getGeminiApiKey() async => 'dummy';
@@ -117,6 +120,8 @@ class _DummySettingsRepo implements SettingsRepository {
   Future<AiPersona> getAiPersona() async => AiPersona.supportiveFriend;
   @override
   Future<void> setAiPersona(AiPersona persona) async {}
+  @override
+  Future<void> setAutoConfirmEnabled(bool enabled) async {}
 }
 
 void main() {

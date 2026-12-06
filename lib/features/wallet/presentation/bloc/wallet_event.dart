@@ -28,7 +28,32 @@ class CreateWalletEvent extends WalletEvent {
   });
 
   @override
-  List<Object?> get props => [name, type, initialBalance, targetAmount, isDefault];
+  List<Object?> get props => [
+    name,
+    type,
+    initialBalance,
+    targetAmount,
+    isDefault,
+  ];
+}
+
+class UpdateWalletEvent extends WalletEvent {
+  final String walletId;
+  final String name;
+  final String type;
+  final double balance;
+  final double? targetAmount;
+
+  const UpdateWalletEvent({
+    required this.walletId,
+    required this.name,
+    required this.type,
+    required this.balance,
+    this.targetAmount,
+  });
+
+  @override
+  List<Object?> get props => [walletId, name, type, balance, targetAmount];
 }
 
 class SetDefaultWalletEvent extends WalletEvent {
@@ -38,6 +63,15 @@ class SetDefaultWalletEvent extends WalletEvent {
 
   @override
   List<Object?> get props => [walletId];
+}
+
+class ReorderWalletsEvent extends WalletEvent {
+  final List<String> walletIds;
+
+  const ReorderWalletsEvent(this.walletIds);
+
+  @override
+  List<Object?> get props => [walletIds];
 }
 
 class DeleteWalletEvent extends WalletEvent {
@@ -57,4 +91,3 @@ class WalletsUpdatedEvent extends WalletEvent {
   @override
   List<Object?> get props => [wallets];
 }
-

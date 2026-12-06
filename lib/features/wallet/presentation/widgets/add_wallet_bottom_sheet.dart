@@ -31,7 +31,7 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
   Rect? _dropdownAnchorRect;
 
   String _selectedType = 'cash';
-  WalletBrand? _selectedBrand;
+  final Map<String, WalletBrand> _selectedBrands = {};
   bool _isBrandMenuOpen = false;
   bool _isDefault = false;
   String _balanceRaw = '0';
@@ -41,11 +41,27 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
   bool get _usesBrandDropdown =>
       _selectedType == 'bank' || _selectedType == 'ewallet';
   bool get _usesAutoCashName => _selectedType == 'cash';
+  WalletBrand? get _selectedBrand => _selectedBrands[_selectedType];
+  set _selectedBrand(WalletBrand? brand) {
+    if (brand == null) {
+      _selectedBrands.remove(_selectedType);
+    } else {
+      _selectedBrands[_selectedType] = brand;
+    }
+  }
 
   final List<Map<String, dynamic>> _walletTypes = [
-    {'type': 'cash', 'label': 'Tunai', 'icon': Icons.account_balance_wallet_rounded},
+    {
+      'type': 'cash',
+      'label': 'Tunai',
+      'icon': Icons.account_balance_wallet_rounded,
+    },
     {'type': 'bank', 'label': 'Bank', 'icon': Icons.account_balance_rounded},
-    {'type': 'ewallet', 'label': 'E-Wallet', 'icon': Icons.phone_android_rounded},
+    {
+      'type': 'ewallet',
+      'label': 'E-Wallet',
+      'icon': Icons.phone_android_rounded,
+    },
     {'type': 'savings', 'label': 'Tabungan', 'icon': Icons.savings_rounded},
   ];
 
@@ -96,8 +112,9 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
         !stackBox.hasSize) {
       return null;
     }
-    final topLeft =
-        stackBox.globalToLocal(triggerBox.localToGlobal(Offset.zero));
+    final topLeft = stackBox.globalToLocal(
+      triggerBox.localToGlobal(Offset.zero),
+    );
     return topLeft & triggerBox.size;
   }
 
@@ -118,7 +135,9 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
       _isBrandMenuOpen = true;
     });
     _dropdownAnimController.forward(from: 0.0);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshDropdownAnchor());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _refreshDropdownAnchor(),
+    );
   }
 
   void _closeBrandMenu({bool immediate = false}) {
@@ -198,18 +217,19 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
 
       final balance = double.tryParse(_balanceRaw) ?? 0.0;
       final parsedTarget = double.tryParse(_targetRaw) ?? 0.0;
-      final targetAmount =
-          (_selectedType == 'savings' && parsedTarget > 0) ? parsedTarget : null;
+      final targetAmount = (_selectedType == 'savings' && parsedTarget > 0)
+          ? parsedTarget
+          : null;
 
       context.read<WalletBloc>().add(
-            CreateWalletEvent(
-              name: name,
-              type: _selectedType,
-              initialBalance: balance,
-              targetAmount: targetAmount,
-              isDefault: _isDefault,
-            ),
-          );
+        CreateWalletEvent(
+          name: name,
+          type: _selectedType,
+          initialBalance: balance,
+          targetAmount: targetAmount,
+          isDefault: _isDefault,
+        ),
+      );
 
       Navigator.of(context).maybePop();
     }
@@ -247,11 +267,7 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
         borderRadius: BorderRadius.circular(6),
         border: Border.all(color: AppColors.border),
       ),
-      child: Image.asset(
-        brand.logoAsset,
-        fit: BoxFit.contain,
-        cacheWidth: 160,
-      ),
+      child: Image.asset(brand.logoAsset, fit: BoxFit.contain, cacheWidth: 160),
     );
   }
 
@@ -264,7 +280,9 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
       initialValue: _selectedBrand,
       validator: (val) {
         if (val == null) {
-          return isBank ? 'Pilih bank terlebih dahulu' : 'Pilih e-wallet terlebih dahulu';
+          return isBank
+              ? 'Pilih bank terlebih dahulu'
+              : 'Pilih e-wallet terlebih dahulu';
         }
         return null;
       },
@@ -273,7 +291,9 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
         final hasError = fieldState.hasError;
         final borderColor = _isBrandMenuOpen
             ? AppColors.primary
-            : (hasError ? AppColors.danger : AppColors.border.withValues(alpha: 0.6));
+            : (hasError
+                  ? AppColors.danger
+                  : AppColors.border.withValues(alpha: 0.6));
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -284,14 +304,13 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
                 key: _brandTriggerKey,
                 width: double.infinity,
                 decoration: BoxDecoration(
-                  color: _isBrandMenuOpen ? Colors.white : AppColors.surfaceVariant,
+                  color: _isBrandMenuOpen
+                      ? Colors.white
+                      : AppColors.surfaceVariant,
                   borderRadius: _isBrandMenuOpen
                       ? const BorderRadius.vertical(top: Radius.circular(16))
                       : BorderRadius.circular(16),
-                  border: Border.all(
-                    color: borderColor,
-                    width: 1.5,
-                  ),
+                  border: Border.all(color: borderColor, width: 1.5),
                 ),
                 child: Material(
                   color: Colors.transparent,
@@ -377,8 +396,10 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
 
   Widget _buildFloatingDropdownOverlay(BoxConstraints stackConstraints) {
     final brands = WalletBrandCatalog.forType(_selectedType);
-    final double fallbackWidth =
-        (stackConstraints.maxWidth - 40.0).clamp(0.0, stackConstraints.maxWidth);
+    final double fallbackWidth = (stackConstraints.maxWidth - 40.0).clamp(
+      0.0,
+      stackConstraints.maxWidth,
+    );
     final double left = _dropdownAnchorRect?.left ?? 20.0;
     final double width = _dropdownAnchorRect?.width ?? fallbackWidth;
     final double top = (_dropdownAnchorRect?.bottom ?? 126.0) - 1.5;
@@ -420,9 +441,7 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
         color: Colors.white,
         elevation: 10,
         shadowColor: Colors.black.withValues(alpha: 0.16),
-        borderRadius: const BorderRadius.vertical(
-          bottom: Radius.circular(16),
-        ),
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(16)),
         child: Container(
           key: ValueKey('brand_dropdown_list_$_selectedType'),
           constraints: const BoxConstraints(maxHeight: 240),
@@ -431,20 +450,14 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
             borderRadius: const BorderRadius.vertical(
               bottom: Radius.circular(16),
             ),
-            border: Border.all(
-              color: AppColors.primary,
-              width: 1.5,
-            ),
+            border: Border.all(color: AppColors.primary, width: 1.5),
           ),
           child: ClipRRect(
             borderRadius: const BorderRadius.vertical(
               bottom: Radius.circular(14.5),
             ),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(
-                vertical: 6,
-                horizontal: 8,
-              ),
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -542,7 +555,11 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.payments_rounded, color: AppColors.primaryDark, size: 15),
+                Icon(
+                  Icons.payments_rounded,
+                  color: AppColors.primaryDark,
+                  size: 15,
+                ),
                 SizedBox(width: 6),
                 Text(
                   'Cash/Tunai',
@@ -625,12 +642,17 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
                       isActive
                           ? 'Ketuk untuk sembunyikan keypad'
                           : 'Ketuk untuk isi nominal via keypad',
-                      style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textMuted,
+                      ),
                     ),
                   ],
                 ),
                 Icon(
-                  isActive ? Icons.keyboard_hide_rounded : Icons.dialpad_rounded,
+                  isActive
+                      ? Icons.keyboard_hide_rounded
+                      : Icons.dialpad_rounded,
                   color: AppColors.primary,
                 ),
               ],
@@ -698,7 +720,10 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
                 ),
                 IconButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary),
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -742,7 +767,8 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
                                     const SizedBox(width: 8),
                                 itemBuilder: (context, index) {
                                   final item = _walletTypes[index];
-                                  final isSelected = _selectedType == item['type'];
+                                  final isSelected =
+                                      _selectedType == item['type'];
 
                                   return ChoiceChip(
                                     avatar: Icon(
@@ -775,8 +801,8 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
                                         FocusScope.of(context).unfocus();
                                         _closeBrandMenu(immediate: true);
                                         setState(() {
-                                          _selectedType = item['type'] as String;
-                                          _selectedBrand = null;
+                                          _selectedType =
+                                              item['type'] as String;
                                           _brandFieldState = null;
                                           _dropdownAnchorRect = null;
                                           _activeKeypadField = null;
@@ -804,7 +830,8 @@ class _AddWalletBottomSheetState extends State<AddWalletBottomSheet>
                                 },
                                 decoration: _buildFieldDecoration(
                                   labelText: 'Nama Dompet / Akun',
-                                  hintText: 'Contoh: Dompet Harian, Tabungan Nikah',
+                                  hintText:
+                                      'Contoh: Dompet Harian, Tabungan Nikah',
                                   prefixIcon:
                                       Icons.account_balance_wallet_outlined,
                                 ),

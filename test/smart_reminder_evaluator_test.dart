@@ -39,6 +39,46 @@ void main() {
   const evaluator = SmartReminderEvaluator();
 
   group('SmartReminderEvaluator', () {
+    test('counts child-category expense limit by label and notes', () {
+      final rule = CategoryRuleModel(
+        id: 'rule_kopi',
+        parentCategoryId: 'cat_makanan',
+        label: 'Kopi',
+        nominal: 100000,
+        period: 'monthly',
+        type: 'expense',
+        createdAt: now,
+        updatedAt: now,
+      );
+      final transactions = [
+        TransactionModel(
+          id: 'tx_kopi',
+          walletId: 'w_bca',
+          categoryId: 'cat_makanan',
+          type: 'expense',
+          amount: 125000,
+          notes: 'Kopi siang',
+          transactionDate: now,
+          createdAt: now,
+          category: foodCat,
+          wallet: bcaWallet,
+        ),
+      ];
+
+      final result = evaluator.evaluate(
+        reminders: const [],
+        settings: const ReminderSettings(autoOverspendingAlert: false),
+        wallets: [bcaWallet],
+        transactions: transactions,
+        triggeredKeys: {},
+        categoryRules: [rule],
+        referenceDate: now,
+      );
+
+      expect(result.alerts.where((alert) => alert.title.contains('Kopi')).length, 1);
+      expect(result.ruleStatuses[rule.id]?.progress, closeTo(1.0, 0.01));
+    });
+
     test('detects spending limit 80% warning & 100% exceeded with anti-spam cooldown', () {
       final limitRule = ReminderItem(
         id: 'lim_food',

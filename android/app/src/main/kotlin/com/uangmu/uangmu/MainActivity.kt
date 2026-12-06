@@ -6,6 +6,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.app.Activity
 import android.app.KeyguardManager
+import android.app.ActivityManager
+import android.graphics.BitmapFactory
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -25,6 +27,23 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         pendingWidgetAction = intent?.getStringExtra("widget_action")
+        updateTaskDescription()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateTaskDescription()
+    }
+
+    private fun updateTaskDescription() {
+        val launcherIcon = BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher)
+        setTaskDescription(
+            ActivityManager.TaskDescription(
+                "Temansly",
+                launcherIcon,
+                android.graphics.Color.rgb(56, 189, 248)
+            )
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -132,7 +151,7 @@ class MainActivity : FlutterActivity() {
                     val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
                     @Suppress("DEPRECATION")
                     val intent = keyguard.createConfirmDeviceCredentialIntent(
-                        "Verifikasi +UangMu",
+                        "Verifikasi Temansly",
                         "Gunakan sidik jari atau kunci layar HP untuk mereset PIN"
                     )
                     if (intent != null) {

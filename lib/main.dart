@@ -1,5 +1,7 @@
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'core/database/app_database.dart';
@@ -46,21 +48,25 @@ void main() async {
   );
   final audioRecordingService = AudioRecordingServiceImpl();
   final marketRemoteDataSource = MarketRemoteDataSourceImpl();
-  final marketRepository = MarketRepositoryImpl(remoteDataSource: marketRemoteDataSource);
+  final marketRepository = MarketRepositoryImpl(
+    remoteDataSource: marketRemoteDataSource,
+  );
 
   // Seed default categories if empty
   await categoryRepository.initDefaultCategories();
 
-  runApp(UangMuApp(
-    walletRepository: walletRepository,
-    categoryRepository: categoryRepository,
-    transactionRepository: transactionRepository,
-    settingsRepository: settingsRepository,
-    geminiVoiceService: geminiVoiceService,
-    audioRecordingService: audioRecordingService,
-    marketRepository: marketRepository,
-    enablePinLock: true,
-  ));
+  runApp(
+    UangMuApp(
+      walletRepository: walletRepository,
+      categoryRepository: categoryRepository,
+      transactionRepository: transactionRepository,
+      settingsRepository: settingsRepository,
+      geminiVoiceService: geminiVoiceService,
+      audioRecordingService: audioRecordingService,
+      marketRepository: marketRepository,
+      enablePinLock: true,
+    ),
+  );
 }
 
 class UangMuApp extends StatelessWidget {
@@ -87,24 +93,29 @@ class UangMuApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeMarketRepo = marketRepository ??
-        MarketRepositoryImpl(
-          remoteDataSource: MarketRemoteDataSourceImpl(),
-        );
+    final activeMarketRepo =
+        marketRepository ??
+        MarketRepositoryImpl(remoteDataSource: MarketRemoteDataSourceImpl());
 
     return MultiRepositoryProvider(
       providers: [
         RepositoryProvider<SettingsRepository>.value(value: settingsRepository),
         RepositoryProvider<CategoryRepository>.value(value: categoryRepository),
-        RepositoryProvider<TransactionRepository>.value(value: transactionRepository),
+        RepositoryProvider<TransactionRepository>.value(
+          value: transactionRepository,
+        ),
         RepositoryProvider<GeminiVoiceService>.value(value: geminiVoiceService),
-        RepositoryProvider<AudioRecordingService>.value(value: audioRecordingService),
+        RepositoryProvider<AudioRecordingService>.value(
+          value: audioRecordingService,
+        ),
         RepositoryProvider<MarketRepository>.value(value: activeMarketRepo),
       ],
       child: MultiBlocProvider(
         providers: [
           BlocProvider<WalletBloc>(
-            create: (_) => WalletBloc(walletRepository: walletRepository)..add(const LoadWalletsEvent()),
+            create: (_) =>
+                WalletBloc(walletRepository: walletRepository)
+                  ..add(const LoadWalletsEvent()),
           ),
           BlocProvider<TransactionBloc>(
             create: (_) => TransactionBloc(
@@ -120,14 +131,20 @@ class UangMuApp extends StatelessWidget {
             ),
           ),
           BlocProvider<MarketBloc>(
-            create: (_) => MarketBloc(
-              repository: activeMarketRepo,
-            )..add(const LoadMarketEvent()),
+            create: (_) =>
+                MarketBloc(repository: activeMarketRepo)
+                  ..add(const LoadMarketEvent()),
           ),
         ],
         child: MaterialApp(
-          title: '+UangMu',
+          title: 'Temansly',
           debugShowCheckedModeBanner: false,
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('id', 'ID'), Locale('en', 'US')],
           theme: ThemeData(
             useMaterial3: true,
             colorScheme: ColorScheme.fromSeed(
@@ -149,17 +166,21 @@ class UangMuApp extends StatelessWidget {
               surfaceTintColor: Colors.transparent,
             ),
           ),
-          color: WidgetsBinding.instance.platformDispatcher.defaultRouteName == '/widget-voice'
+          color:
+              WidgetsBinding.instance.platformDispatcher.defaultRouteName ==
+                  '/widget-voice'
               ? Colors.transparent
               : null,
-          routes: {
-            '/widget-voice': (_) => const WidgetVoiceOverlayScreen(),
-          },
-          home: WidgetsBinding.instance.platformDispatcher.defaultRouteName == '/widget-voice'
+          routes: {'/widget-voice': (_) => const WidgetVoiceOverlayScreen()},
+          home:
+              WidgetsBinding.instance.platformDispatcher.defaultRouteName ==
+                  '/widget-voice'
               ? const WidgetVoiceOverlayScreen()
               : (enablePinLock
-                  ? _PinGateWrapper(settingsRepository: settingsRepository)
-                  : MainNavigationScreen(settingsRepository: settingsRepository)),
+                    ? _PinGateWrapper(settingsRepository: settingsRepository)
+                    : MainNavigationScreen(
+                        settingsRepository: settingsRepository,
+                      )),
         ),
       ),
     );
@@ -176,14 +197,24 @@ class _PinGateWrapper extends StatefulWidget {
 }
 
 class _PinGateWrapperState extends State<_PinGateWrapper>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
+  static const _assistantGreeting =
+      'Hai, aku asisten keuanganmu, cukup bilang saja, aku yang mencatatnya';
+
   final _storage = const PinLockStorage();
   bool? _hasPin;
   bool _unlocked = false;
-  bool _splashDone = false;
+  bool _enteredApp = false;
   late final AnimationController _splashController;
   late final Animation<double> _fadeAnim;
   late final Animation<double> _scaleAnim;
+  late final AnimationController _buttonController;
+  late final Animation<Offset> _buttonSlideAnim;
+  late final Animation<double> _buttonFadeAnim;
+  late final AnimationController _typingController;
+  final GlobalKey<TooltipState> _indonesiaFlagTooltipKey =
+      GlobalKey<TooltipState>();
+  int _typedCharacters = 0;
 
   @override
   void initState() {
@@ -200,95 +231,331 @@ class _PinGateWrapperState extends State<_PinGateWrapper>
       CurvedAnimation(parent: _splashController, curve: Curves.easeOutBack),
     );
     _splashController.forward();
+
+    _buttonController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 550),
+    );
+    _buttonSlideAnim =
+        Tween<Offset>(begin: const Offset(0, 0.8), end: Offset.zero).animate(
+          CurvedAnimation(
+            parent: _buttonController,
+            curve: Curves.easeOutCubic,
+          ),
+        );
+    _buttonFadeAnim = CurvedAnimation(
+      parent: _buttonController,
+      curve: Curves.easeOut,
+    );
+
+    _typingController =
+        AnimationController(
+          vsync: this,
+          duration: Duration(milliseconds: _assistantGreeting.length * 42),
+        )..addListener(() {
+          final nextCharacterCount =
+              (_typingController.value * _assistantGreeting.length).floor();
+          if (nextCharacterCount != _typedCharacters) {
+            setState(() => _typedCharacters = nextCharacterCount);
+          }
+        });
+    _typingController.forward();
     _initGate();
   }
 
   @override
   void dispose() {
+    _typingController.dispose();
     _splashController.dispose();
+    _buttonController.dispose();
     super.dispose();
   }
 
   Future<void> _initGate() async {
-    final results = await Future.wait([
-      _storage.hasPin(),
-      Future.delayed(const Duration(milliseconds: 1300)),
-    ]);
+    final hasPin = await _storage.hasPin();
     if (mounted) {
       setState(() {
-        _hasPin = results[0] as bool;
-        _splashDone = true;
+        _hasPin = hasPin;
       });
+    }
+    await Future.delayed(const Duration(seconds: 2));
+    if (mounted) {
+      _buttonController.forward();
     }
   }
 
   @override
   Widget build(BuildContext context) {
     if (_unlocked) {
-      return MainNavigationScreen(settingsRepository: widget.settingsRepository);
+      return MainNavigationScreen(
+        settingsRepository: widget.settingsRepository,
+      );
     }
-    if (!_splashDone || _hasPin == null) {
+    if (!_enteredApp || _hasPin == null) {
       return Scaffold(
         body: Container(
+          width: double.infinity,
           decoration: const BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [
-                Color(0xFF0EA5E9),
-                Color(0xFF0284C7),
-                Color(0xFF0F172A),
-              ],
+              colors: [Color(0xFF38BDF8), Color(0xFF1689D4), Color(0xFF174E9B)],
+              stops: [0, 0.58, 1],
             ),
           ),
-          child: Center(
-            child: FadeTransition(
-              opacity: _fadeAnim,
-              child: ScaleTransition(
-                scale: _scaleAnim,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 84,
-                      height: 84,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.28),
-                          width: 1.5,
-                        ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              IgnorePointer(
+                child: ImageFiltered(
+                  imageFilter: ui.ImageFilter.blur(sigmaX: 44, sigmaY: 44),
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        top: -110,
+                        right: -85,
+                        child: _splashGlow(330, const [
+                          Color(0xFF361064),
+                          Color(0x00361064),
+                        ]),
                       ),
-                      child: const Icon(
-                        Icons.account_balance_wallet_rounded,
-                        color: Colors.white,
-                        size: 44,
+                      Positioned(
+                        top: 210,
+                        left: -145,
+                        child: _splashGlow(360, const [
+                          Color(0xFFFFFFFF),
+                          Color(0x00FFFFFF),
+                        ]),
                       ),
-                    ),
-                    const SizedBox(height: 18),
-                    Text(
-                      '+UangMu',
-                      style: GoogleFonts.plusJakartaSans(
-                        color: Colors.white,
-                        fontSize: 30,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
+                      Positioned(
+                        right: -120,
+                        bottom: 60,
+                        child: _splashGlow(340, const [
+                          Color(0xFF471586),
+                          Color(0x00471586),
+                        ]),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Asisten Keuangan Cerdas',
-                      style: GoogleFonts.plusJakartaSans(
-                        color: Colors.white.withValues(alpha: 0.8),
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
+              SafeArea(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final logoWidth = (constraints.maxWidth * 0.38).clamp(
+                      124.0,
+                      178.0,
+                    );
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Column(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 18),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: FadeTransition(
+                                      opacity: _fadeAnim,
+                                      child: ScaleTransition(
+                                        scale: _scaleAnim,
+                                        alignment: Alignment.centerLeft,
+                                        child: Image.asset(
+                                          'assets/images/logo-horizontal.png',
+                                          key: const ValueKey(
+                                            'startup_horizontal_logo',
+                                          ),
+                                          width: logoWidth,
+                                          fit: BoxFit.contain,
+                                          alignment: Alignment.centerLeft,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Tooltip(
+                                  key: _indonesiaFlagTooltipKey,
+                                  message:
+                                      'Maaf saat ini hanya tersedia bahasa indonesia',
+                                  triggerMode: TooltipTriggerMode.manual,
+                                  preferBelow: false,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'RP',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          color: Colors.white,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      GestureDetector(
+                                        key: const ValueKey(
+                                          'startup_indonesia_flag',
+                                        ),
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () {
+                                          _indonesiaFlagTooltipKey.currentState
+                                              ?.ensureTooltipVisible();
+                                        },
+                                        child: Image.asset(
+                                          'assets/images/id.png',
+                                          width: 34,
+                                          height: 24,
+                                          fit: BoxFit.contain,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Spacer(flex: 2),
+                          FadeTransition(
+                            opacity: _fadeAnim,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Image.asset(
+                                  'assets/images/asisten-room.webp',
+                                  key: const ValueKey(
+                                    'startup_assistant_avatar',
+                                  ),
+                                  width: 76,
+                                  height: 108,
+                                  fit: BoxFit.contain,
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Transform.translate(
+                                    offset: const Offset(0, -30),
+                                    child: Container(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 260,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 14,
+                                      ),
+                                      decoration: const BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.only(
+                                          topLeft: Radius.circular(18),
+                                          topRight: Radius.circular(18),
+                                          bottomLeft: Radius.circular(4),
+                                          bottomRight: Radius.circular(18),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.end,
+                                        children: [
+                                          Flexible(
+                                            child: Text.rich(
+                                              TextSpan(
+                                                text: _assistantGreeting.substring(
+                                                  0,
+                                                  _typedCharacters,
+                                                ),
+                                                style:
+                                                    GoogleFonts.plusJakartaSans(
+                                                      color: const Color(
+                                                        0xFF17365F,
+                                                      ),
+                                                      fontSize: 14,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      height: 1.4,
+                                                    ),
+                                                children: _typedCharacters >=
+                                                        _assistantGreeting.length
+                                                    ? const [
+                                                        TextSpan(text: ' 👌'),
+                                                      ]
+                                                    : const [],
+                                              ),
+                                              key: const ValueKey(
+                                                'startup_assistant_message',
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Spacer(flex: 2),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 28),
+                            child: SlideTransition(
+                              position: _buttonSlideAnim,
+                              child: FadeTransition(
+                                opacity: _buttonFadeAnim,
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  child: ElevatedButton(
+                                    key: const ValueKey(
+                                      'startup_open_app_button',
+                                    ),
+                                    onPressed: _hasPin == null
+                                        ? null
+                                        : () {
+                                            if (mounted) {
+                                              setState(
+                                                () => _enteredApp = true,
+                                              );
+                                            }
+                                          },
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.white,
+                                      foregroundColor: const Color(0xFF174E9B),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 16,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                      elevation: 0,
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Text(
+                                          'Buka aplikasi',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 15.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        const Icon(
+                                          Icons.arrow_forward_rounded,
+                                          size: 18,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -299,6 +566,17 @@ class _PinGateWrapperState extends State<_PinGateWrapper>
       onUnlocked: () {
         if (mounted) setState(() => _unlocked = true);
       },
+    );
+  }
+
+  Widget _splashGlow(double size, List<Color> colors) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(colors: colors),
+      ),
     );
   }
 }

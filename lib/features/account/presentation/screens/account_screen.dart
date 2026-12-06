@@ -26,7 +26,7 @@ class AccountScreen extends StatelessWidget {
       (
         icon: Icons.auto_awesome_rounded,
         color: const Color(0xFF6366F1),
-        title: 'Asisten AI +UangMu',
+        title: 'Asisten AI Temansly',
         body: 'Tap tombol asisten mengambang (bisa digeser posisinya) untuk mencatat transaksi dengan suara atau teks.',
       ),
       (
@@ -161,7 +161,7 @@ class AccountScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '+UangMu',
+                  'Temansly',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
@@ -389,7 +389,7 @@ class AccountScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Pengguna +UangMu',
+                          'Pengguna Temansly',
                           style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w800,
@@ -489,7 +489,7 @@ class AccountScreen extends StatelessWidget {
                       icon: Icons.info_outline_rounded,
                       iconColor: const Color(0xFF10B981),
                       title: 'Tentang',
-                      subtitle: 'Informasi versi & pengembang +UangMu',
+                      subtitle: 'Informasi versi & pengembang Temansly',
                       onTap: () => _showAboutDialog(context),
                     ),
                   ],
