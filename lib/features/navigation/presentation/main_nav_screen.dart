@@ -8,7 +8,8 @@ import 'package:uangmu/core/theme/app_colors.dart';
 import 'package:uangmu/core/utils/currency_formatter.dart';
 import 'package:uangmu/core/utils/smooth_modal.dart';
 import 'package:uangmu/features/account/presentation/screens/account_screen.dart';
-import 'package:uangmu/features/analytics/presentation/screens/statistics_screen.dart';
+import 'package:uangmu/features/auth/domain/repositories/auth_repository.dart';
+import 'package:uangmu/features/auth/analytics/presentation/screens/statistics_screen.dart';
 import 'package:uangmu/features/category/domain/models/category_model.dart';
 import 'package:uangmu/features/category/domain/repositories/category_repository.dart';
 import 'package:uangmu/features/dashboard/presentation/screens/dashboard_screen.dart';
@@ -29,8 +30,13 @@ import 'package:uangmu/features/wallet/presentation/bloc/wallet_state.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   final SettingsRepository settingsRepository;
+  final AuthRepository? authRepository;
 
-  const MainNavigationScreen({super.key, required this.settingsRepository});
+  const MainNavigationScreen({
+    super.key,
+    required this.settingsRepository,
+    this.authRepository,
+  });
 
   @override
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
@@ -143,7 +149,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       final txs = context.read<TransactionBloc>().state.transactions;
       List<CategoryRuleModel> categoryRules = const [];
       try {
-        categoryRules = await context.read<CategoryRepository>().getAllCategoryRules();
+        categoryRules = await context
+            .read<CategoryRepository>()
+            .getAllCategoryRules();
       } catch (_) {}
       if (wallets.isEmpty && txs.isEmpty) return;
       await _reminderNotificationService.evaluateAndNotify(
@@ -304,7 +312,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       final voiceBloc = context.read<VoiceBloc>();
       final errMsg = VoiceChatMessage(
         id: 'msg_${DateTime.now().microsecondsSinceEpoch}',
-        role: VoiceChatRole.error,
+        role: state.isDailyPromptLimit ? VoiceChatRole.ai : VoiceChatRole.error,
         text: state.message,
         isKeyMissing: state.isKeyMissing,
       );
@@ -312,9 +320,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       voiceBloc.add(const ResetVoiceEvent());
       if (!mounted || _isVoiceSheetOpen) return;
       _showAiResultToast(
-        title: 'Gagal memproses AI',
+        title: state.isDailyPromptLimit
+            ? 'Kuota harian tercapai'
+            : 'Gagal memproses AI',
         message: state.message,
-        isError: true,
+        isError: !state.isDailyPromptLimit,
       );
     }
   }
@@ -516,10 +526,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                       child: GestureDetector(
                         onTap: () => _openVoiceAssistant(mode: 'voice'),
                         child: Text(
-                          _assistantGreetingMessages[
-                            DateTime.now().microsecondsSinceEpoch %
-                                _assistantGreetingMessages.length
-                          ],
+                          _assistantGreetingMessages[DateTime.now()
+                                  .microsecondsSinceEpoch %
+                              _assistantGreetingMessages.length],
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -711,6 +720,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       const NotificationScreen(showAppBar: false),
       AccountScreen(
         settingsRepository: widget.settingsRepository,
+        authRepository: widget.authRepository,
         showAppBar: false,
       ),
     ];

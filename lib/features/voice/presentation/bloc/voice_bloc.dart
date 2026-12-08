@@ -1,3 +1,4 @@
+import 'package:uangmu/features/voice/data/services/gemini_proxy_client.dart';
 import 'dart:io';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uangmu/features/transaction/domain/repositories/transaction_repository.dart';
@@ -21,8 +22,8 @@ class VoiceBloc extends Bloc<VoiceEvent, VoiceState> {
     required this.geminiVoiceService,
     this.transactionRepository,
     FinancialQueryExecutor? queryExecutor,
-  })  : queryExecutor = queryExecutor ?? const FinancialQueryExecutor(),
-        super(const VoiceInitial()) {
+  }) : queryExecutor = queryExecutor ?? const FinancialQueryExecutor(),
+       super(const VoiceInitial()) {
     on<StartRecordingVoiceEvent>(_onStartRecording);
     on<StopRecordingVoiceEvent>(_onStopRecording);
     on<CancelRecordingVoiceEvent>(_onCancelRecording);
@@ -37,16 +38,19 @@ class VoiceBloc extends Bloc<VoiceEvent, VoiceState> {
     try {
       final hasPerm = await recordingService.hasPermission();
       if (!hasPerm) {
-        emit(const VoiceError(message: 'Izin akses mikrofon diperlukan untuk mencatat suara.'));
+        emit(
+          const VoiceError(
+            message: 'Izin akses mikrofon diperlukan untuk mencatat suara.',
+          ),
+        );
         return;
       }
 
       _currentAudioPath = event.tempPath;
       await recordingService.startRecording(event.tempPath);
-      emit(VoiceRecording(
-        startTime: DateTime.now(),
-        audioPath: event.tempPath,
-      ));
+      emit(
+        VoiceRecording(startTime: DateTime.now(), audioPath: event.tempPath),
+      );
     } catch (e) {
       emit(VoiceError(message: 'Gagal memulai rekaman: $e'));
     }
@@ -57,7 +61,11 @@ class VoiceBloc extends Bloc<VoiceEvent, VoiceState> {
     Emitter<VoiceState> emit,
   ) async {
     try {
-      emit(const VoiceProcessing(message: 'Menganalisis suara dengan Gemini AI...'));
+      emit(
+        const VoiceProcessing(
+          message: 'Menganalisis suara dengan Gemini AI...',
+        ),
+      );
       final recordedPath = await recordingService.stopRecording();
       final path = recordedPath ?? _currentAudioPath;
 
@@ -83,8 +91,14 @@ class VoiceBloc extends Bloc<VoiceEvent, VoiceState> {
       );
 
       emit(VoiceSuccess(result: finalized));
-    } on GeminiApiKeyMissingException catch (e) {
-      emit(VoiceError(message: e.message, isKeyMissing: true));
+    } on GeminiProxyException catch (e) {
+      final isDailyPromptLimit = e.code == 'PROMPT_QUOTA_EXHAUSTED';
+      emit(
+        VoiceError(
+          message: isDailyPromptLimit ? dailyPromptLimitMessage : e.message,
+          isDailyPromptLimit: isDailyPromptLimit,
+        ),
+      );
     } catch (e) {
       emit(VoiceError(message: 'Gagal memproses suara: $e'));
     }
@@ -106,7 +120,9 @@ class VoiceBloc extends Bloc<VoiceEvent, VoiceState> {
     ProcessTextVoiceEvent event,
     Emitter<VoiceState> emit,
   ) async {
-    emit(const VoiceProcessing(message: 'Menganalisis teks dengan Gemini AI...'));
+    emit(
+      const VoiceProcessing(message: 'Menganalisis teks dengan Gemini AI...'),
+    );
     try {
       final result = await geminiVoiceService.processTextPrompt(
         event.text,
@@ -118,8 +134,14 @@ class VoiceBloc extends Bloc<VoiceEvent, VoiceState> {
         event.context,
       );
       emit(VoiceSuccess(result: finalized));
-    } on GeminiApiKeyMissingException catch (e) {
-      emit(VoiceError(message: e.message, isKeyMissing: true));
+    } on GeminiProxyException catch (e) {
+      final isDailyPromptLimit = e.code == 'PROMPT_QUOTA_EXHAUSTED';
+      emit(
+        VoiceError(
+          message: isDailyPromptLimit ? dailyPromptLimitMessage : e.message,
+          isDailyPromptLimit: isDailyPromptLimit,
+        ),
+      );
     } catch (e) {
       emit(VoiceError(message: 'Gagal memproses teks: $e'));
     }
@@ -153,11 +175,19 @@ class VoiceBloc extends Bloc<VoiceEvent, VoiceState> {
     }
 
     try {
+      final promptRequestId = initialResult.quotaRequestId;
+      if (promptRequestId == null) {
+        return initialResult.copyWith(
+          conversationalResponse: queryResult.summaryText,
+          visualCard: queryResult.visualCard,
+        );
+      }
       return await geminiVoiceService.synthesizeQueryAnswer(
         userQuestion: userInput,
         initialResult: initialResult,
         queryResult: queryResult,
         context: context,
+        promptRequestId: promptRequestId,
       );
     } catch (_) {
       return initialResult.copyWith(

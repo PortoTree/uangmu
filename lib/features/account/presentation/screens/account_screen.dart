@@ -2,16 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/smooth_modal.dart';
+import '../../../auth/domain/repositories/auth_repository.dart';
+import '../../../auth/presentation/screens/account_auth_screen.dart';
 import '../../../settings/domain/repositories/settings_repository.dart';
 import '../../../settings/presentation/screens/settings_screen.dart';
 
 class AccountScreen extends StatelessWidget {
   final SettingsRepository settingsRepository;
+  final AuthRepository? authRepository;
   final bool showAppBar;
 
   const AccountScreen({
     super.key,
     required this.settingsRepository,
+    this.authRepository,
     this.showAppBar = true,
   });
 
@@ -21,19 +25,22 @@ class AccountScreen extends StatelessWidget {
         icon: Icons.add_circle_outline_rounded,
         color: AppColors.primary,
         title: 'Catat Transaksi Cepat',
-        body: 'Tekan tombol (+) di tengah bawah untuk mencatat pemasukan atau pengeluaran secara manual.',
+        body:
+            'Tekan tombol (+) di tengah bawah untuk mencatat pemasukan atau pengeluaran secara manual.',
       ),
       (
         icon: Icons.auto_awesome_rounded,
         color: const Color(0xFF6366F1),
         title: 'Asisten AI Temansly',
-        body: 'Tap tombol asisten mengambang (bisa digeser posisinya) untuk mencatat transaksi dengan suara atau teks.',
+        body:
+            'Tap tombol asisten mengambang (bisa digeser posisinya) untuk mencatat transaksi dengan suara atau teks.',
       ),
       (
-        icon: Icons.vpn_key_outlined,
-        color: const Color(0xFFF59E0B),
-        title: 'Konfigurasi Gemini API Key',
-        body: 'Buka menu Pengaturan untuk memasukkan dan menguji Gemini API Key milikmu sendiri (BYOK).',
+        icon: Icons.person_outline_rounded,
+        color: const Color(0xFF2563EB),
+        title: 'Akun dan Kuota Asisten',
+        body:
+            'Guest mendapat hingga 5 prompt dan akun email terverifikasi hingga 15 prompt asisten per hari.',
       ),
     ];
 
@@ -80,7 +87,10 @@ class AccountScreen extends StatelessWidget {
                 ),
                 IconButton(
                   onPressed: () => Navigator.of(modalCtx).pop(),
-                  icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary),
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -195,9 +205,14 @@ class AccountScreen extends StatelessWidget {
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
               elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
-            child: const Text('Tutup', style: TextStyle(fontWeight: FontWeight.bold)),
+            child: const Text(
+              'Tutup',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),
@@ -213,7 +228,10 @@ class AccountScreen extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: const Text(
           'Keluar dari Akun?',
-          style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: AppColors.textPrimary,
+          ),
         ),
         content: const Text(
           'Sesi akun saat ini akan ditutup. Data dompet dan catatan transaksi lokal di perangkat tetap tersimpan aman.',
@@ -222,7 +240,10 @@ class AccountScreen extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text('Batal', style: TextStyle(color: AppColors.textSecondary)),
+            child: const Text(
+              'Batal',
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
           ),
           ElevatedButton(
             onPressed: () {
@@ -238,9 +259,14 @@ class AccountScreen extends StatelessWidget {
               backgroundColor: AppColors.danger,
               foregroundColor: Colors.white,
               elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
-            child: const Text('Logout', style: TextStyle(fontWeight: FontWeight.bold)),
+            child: const Text(
+              'Logout',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),
@@ -307,6 +333,109 @@ class AccountScreen extends StatelessWidget {
     );
   }
 
+  Widget _buildAccountCard(BuildContext context) {
+    final repository = authRepository;
+    final account = repository?.currentAccount;
+    final email = account?.email?.trim();
+    final title = email != null && email.isNotEmpty ? email : 'Akun tamu';
+    final subtitle = account?.isEmailVerified == true
+        ? 'Akun terverifikasi'
+        : account != null && !account.isAnonymous
+        ? 'Verifikasi email untuk membuka 15 prompt per hari'
+        : repository?.isConfigured == true
+        ? 'Ketuk untuk masuk atau kelola akun'
+        : 'Akun Lokal · Sinkronisasi Offline';
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const ValueKey('account_profile_card_tap'),
+        borderRadius: BorderRadius.circular(24),
+        onTap: repository == null || !repository.isConfigured
+            ? null
+            : () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => AccountAuthScreen(repository: repository),
+                ),
+              ),
+        child: Container(
+          key: const ValueKey('account_profile_card'),
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.03),
+                blurRadius: 14,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 60,
+                height: 60,
+                padding: const EdgeInsets.all(2.5),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.primary, width: 2.2),
+                ),
+                child: Container(
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.primaryLight,
+                  ),
+                  child: const Icon(
+                    Icons.person_rounded,
+                    size: 32,
+                    color: AppColors.primaryDark,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.textSecondary,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              if (repository?.isConfigured == true)
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.textMuted,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -344,93 +473,7 @@ class AccountScreen extends StatelessWidget {
               const SizedBox(height: 14),
             ],
 
-            // Profile Card
-            Container(
-              key: const ValueKey('account_profile_card'),
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.03),
-                    blurRadius: 14,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 60,
-                    height: 60,
-                    padding: const EdgeInsets.all(2.5),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.primary, width: 2.2),
-                    ),
-                    child: Container(
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppColors.primaryLight,
-                      ),
-                      child: const Icon(
-                        Icons.person_rounded,
-                        size: 32,
-                        color: AppColors.primaryDark,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Pengguna Temansly',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.textPrimary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 3),
-                        const Text(
-                          'Akun Lokal · Sinkronisasi Offline',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: AppColors.textSecondary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: AppColors.successLight,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: const Text(
-                            'Aktif',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.success,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
+            _buildAccountCard(context),
             const SizedBox(height: 18),
 
             // Menu List Card
@@ -438,7 +481,9 @@ class AccountScreen extends StatelessWidget {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
+                border: Border.all(
+                  color: AppColors.border.withValues(alpha: 0.6),
+                ),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.025),
@@ -506,7 +551,11 @@ class AccountScreen extends StatelessWidget {
               child: OutlinedButton.icon(
                 key: const ValueKey('account_logout_button'),
                 onPressed: () => _confirmLogout(context),
-                icon: const Icon(Icons.logout_rounded, size: 20, color: AppColors.danger),
+                icon: const Icon(
+                  Icons.logout_rounded,
+                  size: 20,
+                  color: AppColors.danger,
+                ),
                 label: const Text(
                   'Logout',
                   style: TextStyle(
@@ -517,7 +566,9 @@ class AccountScreen extends StatelessWidget {
                 ),
                 style: OutlinedButton.styleFrom(
                   backgroundColor: Colors.white,
-                  side: BorderSide(color: AppColors.danger.withValues(alpha: 0.45)),
+                  side: BorderSide(
+                    color: AppColors.danger.withValues(alpha: 0.45),
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(18),
                   ),

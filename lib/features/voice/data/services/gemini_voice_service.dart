@@ -1,19 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:http/http.dart' as http;
+import 'package:uuid/uuid.dart';
 import 'package:uangmu/features/voice/domain/models/parsed_voice_result.dart';
 import 'package:uangmu/features/voice/domain/models/voice_parsing_context.dart';
 import 'package:uangmu/features/voice/domain/services/financial_query_executor.dart';
 import 'package:uangmu/features/voice/domain/services/voice_parsing_service.dart';
-import 'package:uangmu/features/settings/domain/repositories/settings_repository.dart';
-
-class GeminiApiKeyMissingException implements Exception {
-  final String message;
-  const GeminiApiKeyMissingException([this.message = 'Gemini API Key belum diatur di Pengaturan.']);
-
-  @override
-  String toString() => message;
-}
+import 'gemini_proxy_client.dart';
 
 class GeminiApiException implements Exception {
   final String message;
@@ -25,134 +17,36 @@ class GeminiApiException implements Exception {
 }
 
 class GeminiVoiceService {
-  final SettingsRepository settingsRepository;
   final VoiceParsingService parsingService;
-  final http.Client _httpClient;
+  final GeminiProxyClient proxyClient;
+  static const Uuid _uuid = Uuid();
 
-  String? _cachedActiveModelUrl;
-  List<String> _discoveredModels = [];
-
-  static const _candidateModels = [
-    'gemini-2.5-flash-lite',
-    'gemini-flash-lite-latest',
-    'gemini-2.0-flash',
-  ];
-
-  GeminiVoiceService({
-    required this.settingsRepository,
-    required this.parsingService,
-    http.Client? httpClient,
-  }) : _httpClient = httpClient ?? http.Client();
-
-  void clearModelCache() {
-    _cachedActiveModelUrl = null;
-    _discoveredModels.clear();
-  }
-
-  Future<String> _findSupportedFlashEndpoint(String apiKey) async {
-    final cleanKey = apiKey.trim();
-    if (cleanKey.isEmpty) {
-      throw const GeminiApiException('API Key kosong.');
-    }
-
-    String? lastErrorMsg;
-    int? lastStatus;
-
-    for (final apiVersion in ['v1beta', 'v1']) {
-      final listUrl = Uri.parse('https://generativelanguage.googleapis.com/$apiVersion/models?key=$cleanKey');
-      try {
-        final res = await _httpClient.get(listUrl).timeout(const Duration(seconds: 10));
-        if (res.statusCode == 200) {
-          final dynamic decoded = jsonDecode(res.body);
-          final models = decoded['models'] as List?;
-          if (models != null && models.isNotEmpty) {
-            final supported = <String>[];
-            for (final m in models) {
-              if (m is Map<String, dynamic>) {
-                final name = m['name'] as String? ?? '';
-                final methods = (m['supportedGenerationMethods'] as List?)?.cast<String>() ?? [];
-                if (methods.contains('generateContent')) {
-                  supported.add(name);
-                }
-              }
-            }
-
-            if (supported.isNotEmpty) {
-              _discoveredModels = supported;
-              // ignore: avoid_print
-              print('[GeminiVoice] Supported generateContent models: $supported');
-              String? chosen;
-              for (final candidate in _candidateModels) {
-                final match = supported.firstWhere(
-                  (m) => m.contains(candidate),
-                  orElse: () => '',
-                );
-                if (match.isNotEmpty) {
-                  chosen = match;
-                  break;
-                }
-              }
-              chosen ??= supported.firstWhere(
-                (m) => m.contains('flash'),
-                orElse: () => supported.first,
-              );
-              final modelEndpoint = 'https://generativelanguage.googleapis.com/$apiVersion/$chosen';
-              _cachedActiveModelUrl = modelEndpoint;
-              return modelEndpoint;
-            }
-          }
-        } else {
-          lastStatus = res.statusCode;
-          try {
-            final errJson = jsonDecode(res.body);
-            lastErrorMsg = errJson['error']?['message'] ?? res.body;
-          } catch (_) {
-            lastErrorMsg = res.body;
-          }
-        }
-      } catch (e) {
-        lastErrorMsg = e.toString();
-      }
-    }
-
-    throw GeminiApiException(lastErrorMsg ?? 'Tidak dapat terhubung ke Google AI.', lastStatus);
-  }
-
-  Future<String> testApiKey(String apiKey) async {
-    final endpoint = await _findSupportedFlashEndpoint(apiKey);
-    final uri = Uri.parse(endpoint);
-    final segments = uri.pathSegments;
-    return segments.isNotEmpty ? segments.last.replaceFirst('models/', '') : _candidateModels.first;
-  }
-
-  Future<String> _resolveModelEndpoint(String apiKey) async {
-    if (_cachedActiveModelUrl != null) {
-      return _cachedActiveModelUrl!;
-    }
-    try {
-      return await _findSupportedFlashEndpoint(apiKey);
-    } catch (_) {
-      // Fallback to top candidate if discovery fails or network issues
-      _cachedActiveModelUrl = 'https://generativelanguage.googleapis.com/v1beta/models/${_candidateModels.first}';
-      return _cachedActiveModelUrl!;
-    }
-  }
+  GeminiVoiceService({required this.parsingService, required this.proxyClient});
 
   String _buildSystemPrompt(VoiceParsingContext context) {
-    final walletList =
-        context.wallets.map((w) => '${w.name}${w.isDefault ? " (Default)" : ""}').join(', ');
-    final catList = context.categories.map((c) => '${c.name} (${c.type})').join(', ');
+    final walletList = context.wallets
+        .map((w) => '${w.name}${w.isDefault ? " (Default)" : ""}')
+        .join(', ');
+    final catList = context.categories
+        .map((c) => '${c.name} (${c.type})')
+        .join(', ');
     final ruleBlock = context.categoryRules.isEmpty
         ? ''
         : context.categoryRules
-            .map((r) => '- ${r.label}: Rp${r.nominal.toInt()} (${r.type}, ${r.period})')
-            .join('\n');
+              .map(
+                (r) =>
+                    '- ${r.label}: Rp${r.nominal.toInt()} (${r.type}, ${r.period})',
+              )
+              .join('\n');
     final snapshotBlock = context.financialSnapshot?.toPromptText() ?? '';
     final marketBlock = context.marketAssets.isEmpty
         ? ''
         : context.marketAssets
-            .map((a) => '${a.name} (${a.category.name}) harga ${a.currentPrice} sebelumnya ${a.previousClose} perubahan ${a.changePercent.toStringAsFixed(2)}% diperbarui ${a.lastUpdated.toIso8601String()}')
-            .join('\n');
+              .map(
+                (a) =>
+                    '${a.name} (${a.category.name}) harga ${a.currentPrice} sebelumnya ${a.previousClose} perubahan ${a.changePercent.toStringAsFixed(2)}% diperbarui ${a.lastUpdated.toIso8601String()}',
+              )
+              .join('\n');
     final instructionBlock = context.assistantInstruction.trim().isEmpty
         ? ''
         : '\nPetunjuk Permanen Pengguna untuk Temansly:\n${context.assistantInstruction.trim()}\nIkuti petunjuk ini pada semua obrolan berikutnya kecuali bertentangan dengan aturan keamanan atau permintaan khusus yang jelas.\n';
@@ -162,8 +56,8 @@ class GeminiVoiceService {
     final historyBlock = context.recentChatHistory.isEmpty
         ? ''
         : context.recentChatHistory
-            .map((t) => '${t.role == "user" ? "User" : "AI"}: ${t.text}')
-            .join('\n');
+              .map((t) => '${t.role == "user" ? "User" : "AI"}: ${t.text}')
+              .join('\n');
 
     return '''
 Kamu adalah Teman & Asisten Pribadi Temansly yang cerdas, hangat, dan akurat pada data nyata.
@@ -335,137 +229,72 @@ Format Output JSON per Intent:
 ''';
   }
 
-  Future<http.Response> _postWithFallback(
-    String apiKey,
-    Map<String, dynamic> requestBody,
-  ) async {
-    final endpoint = await _resolveModelEndpoint(apiKey);
-    final url = Uri.parse('$endpoint:generateContent?key=$apiKey');
-    // ignore: avoid_print
-    print('[GeminiVoice] Posting generateContent to: $endpoint');
-
+  String _extractResponseText(String responseBody) {
+    final dynamic decoded;
     try {
-      final response = await _httpClient
-          .post(
-            url,
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode(requestBody),
-          )
-          .timeout(const Duration(seconds: 12));
-
-      if (response.statusCode == 200) {
-        return response;
-      }
-
-      // ignore: avoid_print
-      print('[GeminiVoice] Primary endpoint returned status ${response.statusCode}: ${response.body}');
-
-      // If error (503, 404, 429, etc.), invalidate cache and try next candidate models
-      if (response.statusCode >= 400) {
-        _cachedActiveModelUrl = null;
-
-        final candidatesToTry = <String>[];
-        // 1. Add all preferred candidate models
-        for (final m in _candidateModels) {
-          if (!endpoint.contains(m) && !candidatesToTry.contains(m)) {
-            candidatesToTry.add(m);
-          }
-        }
-        // 2. Add any other discovered models that support generateContent
-        for (final m in _discoveredModels) {
-          final clean = m.replaceFirst('models/', '');
-          if (!endpoint.contains(clean) && !candidatesToTry.contains(clean)) {
-            candidatesToTry.add(clean);
-          }
-        }
-
-        for (final model in candidatesToTry.take(2)) {
-          final fallbackUrl = Uri.parse(
-              'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey');
-          // ignore: avoid_print
-          print('[GeminiVoice] Trying fallback candidate: $model');
-          try {
-            final res = await _httpClient
-                .post(
-                  fallbackUrl,
-                  headers: {'Content-Type': 'application/json'},
-                  body: jsonEncode(requestBody),
-                )
-                .timeout(const Duration(seconds: 8));
-            // ignore: avoid_print
-            print('[GeminiVoice] Fallback candidate $model returned: ${res.statusCode}');
-            if (res.statusCode == 200) {
-              _cachedActiveModelUrl =
-                  'https://generativelanguage.googleapis.com/v1beta/models/$model';
-              return res;
-            }
-          } catch (e) {
-            // ignore: avoid_print
-            print('[GeminiVoice] Fallback candidate $model error: $e');
-          }
-        }
-      }
-
-      // If all candidates still fail, parse error message
-      String message = response.body;
-      try {
-        final errJson = jsonDecode(response.body);
-        message = errJson['error']?['message'] ?? response.body;
-      } catch (_) {}
-
-      throw GeminiApiException(message, response.statusCode);
-    } catch (e) {
-      if (e is GeminiApiException) rethrow;
-      throw GeminiApiException('Koneksi ke Gemini AI gagal: $e');
+      decoded = jsonDecode(responseBody);
+    } catch (_) {
+      throw const GeminiApiException('Respon asisten tidak valid.');
     }
+    final candidates = decoded is Map<String, dynamic>
+        ? decoded['candidates'] as List?
+        : null;
+    if (candidates == null || candidates.isEmpty) {
+      throw const GeminiApiException('Tidak ada respon dari Gemini AI.');
+    }
+    final content = candidates.first is Map<String, dynamic>
+        ? (candidates.first as Map<String, dynamic>)['content']
+        : null;
+    final parts = content is Map<String, dynamic>
+        ? content['parts'] as List?
+        : null;
+    final firstPart = parts != null && parts.isNotEmpty ? parts.first : null;
+    if (firstPart is! Map<String, dynamic> || firstPart['text'] is! String) {
+      throw const GeminiApiException('Isi respon asisten kosong.');
+    }
+    return firstPart['text'] as String;
   }
 
   Future<ParsedVoiceResult> processTextPrompt(
     String transcript, {
     required VoiceParsingContext context,
   }) async {
-    final apiKey = await _getApiKey();
+    final requestId = _uuid.v4();
     final systemPrompt = _buildSystemPrompt(context);
 
     final requestBody = {
       'contents': [
         {
           'parts': [
-            {'text': '$systemPrompt\n\nInput Pengguna: "$transcript"'}
-          ]
-        }
+            {'text': '$systemPrompt\n\nInput Pengguna: "$transcript"'},
+          ],
+        },
       ],
       'generationConfig': {
         'responseMimeType': 'application/json',
         'temperature': 0.35,
         'maxOutputTokens': 700,
-      }
+      },
     };
 
-    final response = await _postWithFallback(apiKey, requestBody);
-
-    final dynamic decoded = jsonDecode(response.body);
-    final candidates = decoded['candidates'] as List?;
-    if (candidates == null || candidates.isEmpty) {
-      throw const GeminiApiException('Tidak ada respon dari Gemini AI');
-    }
-
-    final content = candidates[0]['content'];
-    final parts = content?['parts'] as List?;
-    final jsonText = parts != null && parts.isNotEmpty ? parts[0]['text'] as String : '';
-
-    return parsingService.parseNluResponse(
-      jsonText,
+    final response = await proxyClient.send(
+      requestId: requestId,
+      callKind: GeminiProxyCallKind.primary,
+      request: requestBody,
+    );
+    final result = parsingService.parseNluResponse(
+      _extractResponseText(response.body),
       context: context,
       rawTranscript: transcript,
     );
+    return result.copyWith(quotaRequestId: requestId);
   }
 
   Future<ParsedVoiceResult> processAudioFile(
     File audioFile, {
     required VoiceParsingContext context,
   }) async {
-    final apiKey = await _getApiKey();
+    final requestId = _uuid.v4();
     final bytes = await audioFile.readAsBytes();
     final base64Audio = base64Encode(bytes);
 
@@ -476,41 +305,33 @@ Format Output JSON per Intent:
         {
           'parts': [
             {
-              'inline_data': {
-                'mime_type': 'audio/mp4',
-                'data': base64Audio,
-              }
+              'inline_data': {'mime_type': 'audio/mp4', 'data': base64Audio},
             },
             {
-              'text': '$systemPrompt\n\nTranskripsikan audio di atas dengan akurat dan ekstrak datanya ke JSON sesuai instruksi. Pastikan field "raw_transcript" berisi transkripsi teks ucapan asli pengguna dalam Bahasa Indonesia.'
-            }
-          ]
-        }
+              'text':
+                  '$systemPrompt\n\nTranskripsikan audio di atas dengan akurat dan ekstrak datanya ke JSON sesuai instruksi. Pastikan field "raw_transcript" berisi transkripsi teks ucapan asli pengguna dalam Bahasa Indonesia.',
+            },
+          ],
+        },
       ],
       'generationConfig': {
         'responseMimeType': 'application/json',
         'temperature': 0.35,
         'maxOutputTokens': 700,
-      }
+      },
     };
 
-    final response = await _postWithFallback(apiKey, requestBody);
-
-    final dynamic decoded = jsonDecode(response.body);
-    final candidates = decoded['candidates'] as List?;
-    if (candidates == null || candidates.isEmpty) {
-      throw const GeminiApiException('Tidak ada respon dari Gemini AI');
-    }
-
-    final content = candidates[0]['content'];
-    final parts = content?['parts'] as List?;
-    final jsonText = parts != null && parts.isNotEmpty ? parts[0]['text'] as String : '';
-
-    return parsingService.parseNluResponse(
-      jsonText,
+    final response = await proxyClient.send(
+      requestId: requestId,
+      callKind: GeminiProxyCallKind.primary,
+      request: requestBody,
+    );
+    final result = parsingService.parseNluResponse(
+      _extractResponseText(response.body),
       context: context,
       rawTranscript: 'Rekaman Suara',
     );
+    return result.copyWith(quotaRequestId: requestId);
   }
 
   /// Pass 2 synthesis: asks Gemini to turn exact SQLite query results into
@@ -520,9 +341,10 @@ Format Output JSON per Intent:
     required ParsedVoiceResult initialResult,
     required FinancialQueryResult queryResult,
     required VoiceParsingContext context,
+    required String promptRequestId,
   }) async {
-    final apiKey = await _getApiKey();
-    final prompt = '''
+    final prompt =
+        '''
 Kamu adalah Asisten Keuangan Temansly.
 ${context.persona.promptInstruction}
 
@@ -542,9 +364,9 @@ Instruksi:
       'contents': [
         {
           'parts': [
-            {'text': prompt}
-          ]
-        }
+            {'text': prompt},
+          ],
+        },
       ],
       'generationConfig': {
         'responseMimeType': 'application/json',
@@ -553,19 +375,12 @@ Instruksi:
       },
     };
 
-    final response = await _postWithFallback(apiKey, requestBody);
-    final dynamic decoded = jsonDecode(response.body);
-    final candidates = decoded['candidates'] as List?;
-    if (candidates == null || candidates.isEmpty) {
-      return initialResult.copyWith(
-        conversationalResponse: queryResult.summaryText,
-        visualCard: queryResult.visualCard,
-      );
-    }
-
-    final content = candidates[0]['content'];
-    final parts = content?['parts'] as List?;
-    final jsonText = parts != null && parts.isNotEmpty ? parts[0]['text'] as String : '';
+    final response = await proxyClient.send(
+      requestId: promptRequestId,
+      callKind: GeminiProxyCallKind.synthesis,
+      request: requestBody,
+    );
+    final jsonText = _extractResponseText(response.body);
 
     try {
       var clean = jsonText.trim();
@@ -577,7 +392,8 @@ Instruksi:
       final map = jsonDecode(clean);
       if (map is Map<String, dynamic>) {
         final answer = (map['conversational_response'] as String?)?.trim();
-        final followups = (map['suggested_followups'] as List?)
+        final followups =
+            (map['suggested_followups'] as List?)
                 ?.whereType<String>()
                 .map((e) => e.trim())
                 .where((e) => e.isNotEmpty)
@@ -586,8 +402,9 @@ Instruksi:
             initialResult.suggestedFollowups;
 
         return initialResult.copyWith(
-          conversationalResponse:
-              (answer != null && answer.isNotEmpty) ? answer : queryResult.summaryText,
+          conversationalResponse: (answer != null && answer.isNotEmpty)
+              ? answer
+              : queryResult.summaryText,
           visualCard: queryResult.visualCard,
           suggestedFollowups: followups,
         );
@@ -598,20 +415,5 @@ Instruksi:
       conversationalResponse: queryResult.summaryText,
       visualCard: queryResult.visualCard,
     );
-  }
-
-  Future<String> _getApiKey() async {
-    final isByok = await settingsRepository.isByokEnabled();
-    if (!isByok) {
-      throw const GeminiApiException(
-        'Mode BYOK dinonaktifkan. Mode server default belum dikonfigurasi. Silakan aktifkan BYOK di Pengaturan.',
-      );
-    }
-
-    final key = await settingsRepository.getGeminiApiKey();
-    if (key == null || key.trim().isEmpty) {
-      throw const GeminiApiKeyMissingException();
-    }
-    return key.trim();
   }
 }

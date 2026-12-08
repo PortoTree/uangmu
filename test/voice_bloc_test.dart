@@ -9,15 +9,14 @@ import 'package:uangmu/features/category/data/repositories/category_repository_i
 import 'package:uangmu/features/transaction/data/repositories/transaction_repository_impl.dart';
 import 'package:uangmu/features/voice/domain/services/financial_query_executor.dart';
 import 'package:uangmu/features/wallet/data/repositories/wallet_repository_impl.dart';
-import 'package:uangmu/features/voice/domain/models/ai_persona.dart';
 import 'package:uangmu/features/voice/domain/models/parsed_voice_result.dart';
 import 'package:uangmu/features/voice/domain/models/voice_parsing_context.dart';
 import 'package:uangmu/features/voice/data/services/gemini_voice_service.dart';
+import 'package:uangmu/features/voice/data/services/gemini_proxy_client.dart';
 import 'package:uangmu/features/voice/data/services/audio_recording_service.dart';
 import 'package:uangmu/features/voice/presentation/bloc/voice_bloc.dart';
 import 'package:uangmu/features/voice/presentation/bloc/voice_event.dart';
 import 'package:uangmu/features/voice/presentation/bloc/voice_state.dart';
-import 'package:uangmu/features/settings/domain/repositories/settings_repository.dart';
 import 'package:uangmu/features/voice/domain/services/voice_parsing_service.dart';
 
 class MockAudioRecordingService implements AudioRecordingService {
@@ -53,10 +52,16 @@ class FakeGeminiVoiceService extends GeminiVoiceService {
   Exception? errorToThrow;
 
   FakeGeminiVoiceService()
-      : super(
-          settingsRepository: _DummySettingsRepo(),
-          parsingService: VoiceParsingService(),
-        );
+    : super(
+        parsingService: VoiceParsingService(),
+        proxyClient: GeminiProxyClient(
+          endpoint: Uri.parse(
+            'https://example.supabase.co/functions/v1/gemini-proxy',
+          ),
+          publishableKey: 'test-key',
+          accessTokenProvider: () async => null,
+        ),
+      );
 
   @override
   Future<ParsedVoiceResult> processAudioFile(
@@ -64,11 +69,15 @@ class FakeGeminiVoiceService extends GeminiVoiceService {
     required VoiceParsingContext context,
   }) async {
     if (errorToThrow != null) throw errorToThrow!;
-    return mockResult ??
+    final result =
+        mockResult ??
         const ParsedVoiceResult(
           rawTranscript: 'Test Voice',
           intent: VoiceIntent.recordTransaction,
         );
+    return result.copyWith(
+      quotaRequestId: result.quotaRequestId ?? 'test-prompt-id',
+    );
   }
 
   @override
@@ -77,11 +86,15 @@ class FakeGeminiVoiceService extends GeminiVoiceService {
     required VoiceParsingContext context,
   }) async {
     if (errorToThrow != null) throw errorToThrow!;
-    return mockResult ??
+    final result =
+        mockResult ??
         const ParsedVoiceResult(
           rawTranscript: 'Test Text',
           intent: VoiceIntent.recordTransaction,
         );
+    return result.copyWith(
+      quotaRequestId: result.quotaRequestId ?? 'test-prompt-id',
+    );
   }
 
   double? lastSynthesizedTotal;
@@ -92,36 +105,16 @@ class FakeGeminiVoiceService extends GeminiVoiceService {
     required ParsedVoiceResult initialResult,
     required FinancialQueryResult queryResult,
     required VoiceParsingContext context,
+    required String promptRequestId,
   }) async {
     lastSynthesizedTotal = queryResult.totalAmount;
     return initialResult.copyWith(
-      conversationalResponse: 'Total dari SQLite: Rp ${queryResult.totalAmount.toInt()}',
+      conversationalResponse:
+          'Total dari SQLite: Rp ${queryResult.totalAmount.toInt()}',
       visualCard: queryResult.visualCard,
       suggestedFollowups: const ['Lihat bulan ini'],
     );
   }
-}
-
-class _DummySettingsRepo implements SettingsRepository {
-  @override
-  Future<bool> isAutoConfirmEnabled() async => false;
-
-  @override
-  Future<void> clearGeminiApiKey() async {}
-  @override
-  Future<String?> getGeminiApiKey() async => 'dummy';
-  @override
-  Future<bool> isByokEnabled() async => true;
-  @override
-  Future<void> saveGeminiApiKey(String key) async {}
-  @override
-  Future<void> setByokEnabled(bool enabled) async {}
-  @override
-  Future<AiPersona> getAiPersona() async => AiPersona.supportiveFriend;
-  @override
-  Future<void> setAiPersona(AiPersona persona) async {}
-  @override
-  Future<void> setAutoConfirmEnabled(bool enabled) async {}
 }
 
 void main() {
@@ -179,14 +172,13 @@ void main() {
     test('start recording transitions to VoiceRecording state', () async {
       voiceBloc.add(StartRecordingVoiceEvent(tempPath: '/fake/audio.m4a'));
 
-      await expectLater(
-        voiceBloc.stream,
-        emits(isA<VoiceRecording>()),
-      );
+      await expectLater(voiceBloc.stream, emits(isA<VoiceRecording>()));
     });
 
     test('stop recording triggers processing and yields VoiceSuccess', () async {
-      final tempFile = File('${Directory.systemTemp.path}/test_audio_${DateTime.now().millisecondsSinceEpoch}.m4a');
+      final tempFile = File(
+        '${Directory.systemTemp.path}/test_audio_${DateTime.now().millisecondsSinceEpoch}.m4a',
+      );
       await tempFile.writeAsString('dummy audio data');
       recordingService.stoppedPath = tempFile.path;
 
@@ -206,16 +198,11 @@ void main() {
       voiceBloc.add(StartRecordingVoiceEvent(tempPath: tempFile.path));
       await Future.delayed(const Duration(milliseconds: 50));
 
-      voiceBloc.add(StopRecordingVoiceEvent(
-        context: parsingContext,
-      ));
+      voiceBloc.add(StopRecordingVoiceEvent(context: parsingContext));
 
       await expectLater(
         voiceBloc.stream,
-        emitsInOrder([
-          isA<VoiceProcessing>(),
-          isA<VoiceSuccess>(),
-        ]),
+        emitsInOrder([isA<VoiceProcessing>(), isA<VoiceSuccess>()]),
       );
 
       if (await tempFile.exists()) {
@@ -223,82 +210,102 @@ void main() {
       }
     });
 
-    test('yields VoiceError with isKeyMissing true when GeminiApiKeyMissingException is thrown', () async {
-      geminiService.errorToThrow = const GeminiApiKeyMissingException();
+    test('surfaces quota errors from Gemini proxy', () async {
+      geminiService.errorToThrow = const GeminiProxyException(
+        code: 'PROMPT_QUOTA_EXHAUSTED',
+        message: 'Jatah harian habis.',
+        statusCode: 429,
+        used: 5,
+        limit: 5,
+      );
 
-      voiceBloc.add(ProcessTextVoiceEvent(
-        text: 'beli kopi',
-        context: parsingContext,
-      ));
+      voiceBloc.add(
+        ProcessTextVoiceEvent(text: 'beli kopi', context: parsingContext),
+      );
 
       await expectLater(
         voiceBloc.stream,
         emitsInOrder([
           isA<VoiceProcessing>(),
-          predicate<VoiceError>((state) => state.isKeyMissing == true),
-        ]),
-      );
-    });
-
-    test('executes 2-step local SQLite query when needsLocalQuery is true and attaches visual card', () async {
-      final db = AppDatabase(NativeDatabase.memory());
-      final walletRepo = WalletRepositoryImpl(database: db);
-      final categoryRepo = CategoryRepositoryImpl(database: db);
-      final txRepo = TransactionRepositoryImpl(database: db);
-      await categoryRepo.initDefaultCategories();
-      await walletRepo.createWallet(name: 'BCA', type: 'bank', initialBalance: 1000000);
-      final dbWallets = await walletRepo.getWallets();
-      await txRepo.createTransaction(
-        walletId: dbWallets.first.id,
-        categoryId: 'cat_makanan',
-        type: 'expense',
-        amount: 65000,
-        notes: 'Kopi Bulan Lalu',
-        transactionDate: DateTime(2026, 10, 15),
-      );
-
-      final localBloc = VoiceBloc(
-        recordingService: recordingService,
-        geminiVoiceService: geminiService,
-        transactionRepository: txRepo,
-      );
-
-      geminiService.mockResult = const ParsedVoiceResult(
-        rawTranscript: 'berapa pengeluaran kopi bulan lalu?',
-        intent: VoiceIntent.financialQuery,
-        queryParameters: FinancialQueryParam(
-          metric: 'total_expense',
-          period: 'last_month',
-          keyword: 'kopi',
-          needsLocalQuery: true,
-        ),
-      );
-
-      localBloc.add(ProcessTextVoiceEvent(
-        text: 'berapa pengeluaran kopi bulan lalu?',
-        context: VoiceParsingContext(
-          wallets: dbWallets,
-          categories: await categoryRepo.getCategories('expense'),
-          referenceDate: DateTime(2026, 11, 11),
-        ),
-      ));
-
-      await expectLater(
-        localBloc.stream,
-        emitsInOrder([
-          isA<VoiceProcessing>(),
-          predicate<VoiceSuccess>(
+          predicate<VoiceError>(
             (state) =>
-                state.result.conversationalResponse == 'Total dari SQLite: Rp 65000' &&
-                state.result.visualCard?.type == AiVisualCardType.transactionList &&
-                state.result.suggestedFollowups.contains('Lihat bulan ini'),
+                state.message == dailyPromptLimitMessage &&
+                state.isDailyPromptLimit,
           ),
         ]),
       );
-
-      expect(geminiService.lastSynthesizedTotal, 65000);
-      await localBloc.close();
-      await db.close();
     });
+
+    test(
+      'executes 2-step local SQLite query when needsLocalQuery is true and attaches visual card',
+      () async {
+        final db = AppDatabase(NativeDatabase.memory());
+        final walletRepo = WalletRepositoryImpl(database: db);
+        final categoryRepo = CategoryRepositoryImpl(database: db);
+        final txRepo = TransactionRepositoryImpl(database: db);
+        await categoryRepo.initDefaultCategories();
+        await walletRepo.createWallet(
+          name: 'BCA',
+          type: 'bank',
+          initialBalance: 1000000,
+        );
+        final dbWallets = await walletRepo.getWallets();
+        await txRepo.createTransaction(
+          walletId: dbWallets.first.id,
+          categoryId: 'cat_makanan',
+          type: 'expense',
+          amount: 65000,
+          notes: 'Kopi Bulan Lalu',
+          transactionDate: DateTime(2026, 10, 15),
+        );
+
+        final localBloc = VoiceBloc(
+          recordingService: recordingService,
+          geminiVoiceService: geminiService,
+          transactionRepository: txRepo,
+        );
+
+        geminiService.mockResult = const ParsedVoiceResult(
+          rawTranscript: 'berapa pengeluaran kopi bulan lalu?',
+          intent: VoiceIntent.financialQuery,
+          queryParameters: FinancialQueryParam(
+            metric: 'total_expense',
+            period: 'last_month',
+            keyword: 'kopi',
+            needsLocalQuery: true,
+          ),
+        );
+
+        localBloc.add(
+          ProcessTextVoiceEvent(
+            text: 'berapa pengeluaran kopi bulan lalu?',
+            context: VoiceParsingContext(
+              wallets: dbWallets,
+              categories: await categoryRepo.getCategories('expense'),
+              referenceDate: DateTime(2026, 11, 11),
+            ),
+          ),
+        );
+
+        await expectLater(
+          localBloc.stream,
+          emitsInOrder([
+            isA<VoiceProcessing>(),
+            predicate<VoiceSuccess>(
+              (state) =>
+                  state.result.conversationalResponse ==
+                      'Total dari SQLite: Rp 65000' &&
+                  state.result.visualCard?.type ==
+                      AiVisualCardType.transactionList &&
+                  state.result.suggestedFollowups.contains('Lihat bulan ini'),
+            ),
+          ]),
+        );
+
+        expect(geminiService.lastSynthesizedTotal, 65000);
+        await localBloc.close();
+        await db.close();
+      },
+    );
   });
 }

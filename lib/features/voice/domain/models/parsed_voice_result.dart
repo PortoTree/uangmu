@@ -63,7 +63,9 @@ class AiVisualCardItem {
     return AiVisualCardItem(
       label: (json['label'] as String?) ?? '',
       amount: _asDouble(json['amount']) ?? 0.0,
-      secondaryAmount: _asDouble(json['secondaryAmount'] ?? json['secondary_amount']),
+      secondaryAmount: _asDouble(
+        json['secondaryAmount'] ?? json['secondary_amount'],
+      ),
       subtitle: json['subtitle'] as String?,
       percentage: _asDouble(json['percentage']),
       type: json['type'] as String?,
@@ -124,9 +126,16 @@ class AiVisualCardData {
       totalIncome: _asDouble(json['totalIncome'] ?? json['total_income']),
       totalExpense: _asDouble(json['totalExpense'] ?? json['total_expense']),
       netCashflow: _asDouble(json['netCashflow'] ?? json['net_cashflow']),
-      previousIncome: _asDouble(json['previousIncome'] ?? json['previous_income']),
-      previousExpense: _asDouble(json['previousExpense'] ?? json['previous_expense']),
-      items: rawItems.whereType<Map<String, dynamic>>().map(AiVisualCardItem.fromJson).toList(),
+      previousIncome: _asDouble(
+        json['previousIncome'] ?? json['previous_income'],
+      ),
+      previousExpense: _asDouble(
+        json['previousExpense'] ?? json['previous_expense'],
+      ),
+      items: rawItems
+          .whereType<Map<String, dynamic>>()
+          .map(AiVisualCardItem.fromJson)
+          .toList(),
     );
   }
 
@@ -235,8 +244,10 @@ class ParsedTransferItem {
     return ParsedTransferItem(
       sourceWalletHint: sourceWalletHint ?? this.sourceWalletHint,
       targetWalletHint: targetWalletHint ?? this.targetWalletHint,
-      resolvedSourceWalletId: resolvedSourceWalletId ?? this.resolvedSourceWalletId,
-      resolvedTargetWalletId: resolvedTargetWalletId ?? this.resolvedTargetWalletId,
+      resolvedSourceWalletId:
+          resolvedSourceWalletId ?? this.resolvedSourceWalletId,
+      resolvedTargetWalletId:
+          resolvedTargetWalletId ?? this.resolvedTargetWalletId,
       amount: amount ?? this.amount,
       notes: notes ?? this.notes,
       resolvedDate: resolvedDate ?? this.resolvedDate,
@@ -263,7 +274,9 @@ class ParsedTransferItem {
       resolvedTargetWalletId: json['resolvedTargetWalletId'] as String?,
       amount: _asDouble(json['amount']) ?? 0.0,
       notes: (json['notes'] as String?) ?? 'Swap/Pindah Saldo',
-      resolvedDate: DateTime.tryParse((json['resolvedDate'] as String?) ?? '') ?? DateTime.now(),
+      resolvedDate:
+          DateTime.tryParse((json['resolvedDate'] as String?) ?? '') ??
+          DateTime.now(),
     );
   }
 }
@@ -334,7 +347,8 @@ class ParsedTransactionMutation {
       originalAmount: originalAmount ?? this.originalAmount,
       originalNotes: originalNotes ?? this.originalNotes,
       originalWalletId: originalWalletId ?? this.originalWalletId,
-      originalTargetWalletId: originalTargetWalletId ?? this.originalTargetWalletId,
+      originalTargetWalletId:
+          originalTargetWalletId ?? this.originalTargetWalletId,
       originalCategoryId: originalCategoryId ?? this.originalCategoryId,
       originalDate: originalDate ?? this.originalDate,
       newAmount: newAmount ?? this.newAmount,
@@ -424,7 +438,9 @@ class FinancialQueryParam {
       endDate: json['end_date'] as String? ?? json['endDate'] as String?,
       keyword: json['keyword'] as String?,
       needsLocalQuery:
-          json['needs_local_query'] as bool? ?? json['needsLocalQuery'] as bool? ?? false,
+          json['needs_local_query'] as bool? ??
+          json['needsLocalQuery'] as bool? ??
+          false,
     );
   }
 
@@ -498,7 +514,8 @@ class ParsedReminderDraft {
       resolvedWalletId: json['resolvedWalletId'] as String?,
       resolvedWalletName: json['resolvedWalletName'] as String?,
       resolvedScheduledAt:
-          DateTime.tryParse((json['resolvedScheduledAt'] as String?) ?? '') ?? DateTime.now(),
+          DateTime.tryParse((json['resolvedScheduledAt'] as String?) ?? '') ??
+          DateTime.now(),
     );
   }
 }
@@ -599,7 +616,8 @@ class ParsedCategoryAction {
       action: (json['action'] as String? ?? 'create').trim().toLowerCase(),
       target: (json['target'] as String? ?? 'rule').trim().toLowerCase(),
       type: (json['type'] as String? ?? 'expense').trim().toLowerCase(),
-      categoryHint: json['category_hint'] as String? ?? json['categoryHint'] as String?,
+      categoryHint:
+          json['category_hint'] as String? ?? json['categoryHint'] as String?,
       resolvedCategoryId: json['resolvedCategoryId'] as String?,
       ruleHint: json['rule_hint'] as String? ?? json['ruleHint'] as String?,
       resolvedRuleId: json['resolvedRuleId'] as String?,
@@ -624,6 +642,7 @@ class ParsedVoiceResult {
   final ParsedCategoryAction? categoryAction;
   final AiVisualCardData? visualCard;
   final List<String> suggestedFollowups;
+  final String? quotaRequestId;
 
   const ParsedVoiceResult({
     required this.rawTranscript,
@@ -638,6 +657,7 @@ class ParsedVoiceResult {
     this.categoryAction,
     this.visualCard,
     this.suggestedFollowups = const [],
+    this.quotaRequestId,
   });
 
   ParsedVoiceResult copyWith({
@@ -653,12 +673,14 @@ class ParsedVoiceResult {
     ParsedCategoryAction? categoryAction,
     AiVisualCardData? visualCard,
     List<String>? suggestedFollowups,
+    String? quotaRequestId,
   }) {
     return ParsedVoiceResult(
       rawTranscript: rawTranscript ?? this.rawTranscript,
       intent: intent ?? this.intent,
       transactions: transactions ?? this.transactions,
-      conversationalResponse: conversationalResponse ?? this.conversationalResponse,
+      conversationalResponse:
+          conversationalResponse ?? this.conversationalResponse,
       queryParameters: queryParameters ?? this.queryParameters,
       transfer: transfer ?? this.transfer,
       mutation: mutation ?? this.mutation,
@@ -667,6 +689,7 @@ class ParsedVoiceResult {
       categoryAction: categoryAction ?? this.categoryAction,
       visualCard: visualCard ?? this.visualCard,
       suggestedFollowups: suggestedFollowups ?? this.suggestedFollowups,
+      quotaRequestId: quotaRequestId ?? this.quotaRequestId,
     );
   }
 }

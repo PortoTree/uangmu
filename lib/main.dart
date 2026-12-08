@@ -1,10 +1,16 @@
 import 'dart:ui' as ui;
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'core/database/app_database.dart';
+import 'core/config/backend_config.dart';
+import 'features/auth/data/repositories/supabase_auth_repository.dart';
+import 'features/auth/domain/repositories/auth_repository.dart';
+import 'features/backup/data/financial_backup_service.dart';
+import 'features/reminder/data/services/reminder_storage.dart';
 import 'features/wallet/data/repositories/wallet_repository_impl.dart';
 import 'features/wallet/presentation/bloc/wallet_bloc.dart';
 import 'features/wallet/presentation/bloc/wallet_event.dart';
@@ -23,6 +29,7 @@ import 'features/market/presentation/bloc/market_bloc.dart';
 import 'features/market/presentation/bloc/market_event.dart';
 import 'features/voice/domain/services/voice_parsing_service.dart';
 import 'features/voice/data/services/gemini_voice_service.dart';
+import 'features/voice/data/services/gemini_proxy_client.dart';
 import 'features/voice/data/services/audio_recording_service.dart';
 import 'features/voice/presentation/bloc/voice_bloc.dart';
 import 'core/theme/app_colors.dart';
@@ -40,11 +47,33 @@ void main() async {
   final categoryRepository = CategoryRepositoryImpl(database: database);
   final transactionRepository = TransactionRepositoryImpl(database: database);
   final settingsRepository = SettingsRepositoryImpl();
+  await settingsRepository.clearLegacyGeminiSettings();
+
+  if (BackendConfig.isSupabaseConfigured) {
+    await Supabase.initialize(
+      url: BackendConfig.supabaseUrl,
+      publishableKey: BackendConfig.publishableKey,
+    );
+  }
+  final authRepository = SupabaseAuthRepository(
+    client: BackendConfig.isSupabaseConfigured
+        ? Supabase.instance.client
+        : null,
+  );
+  final proxyClient = GeminiProxyClient(
+    endpoint: BackendConfig.geminiProxyEndpoint,
+    publishableKey: BackendConfig.publishableKey,
+    accessTokenProvider: authRepository.getAccessToken,
+  );
+  final backupService = FinancialBackupService(
+    database: database,
+    reminderStorage: const ReminderStorage(),
+  );
 
   final voiceParsingService = VoiceParsingService();
   final geminiVoiceService = GeminiVoiceService(
-    settingsRepository: settingsRepository,
     parsingService: voiceParsingService,
+    proxyClient: proxyClient,
   );
   final audioRecordingService = AudioRecordingServiceImpl();
   final marketRemoteDataSource = MarketRemoteDataSourceImpl();
@@ -61,6 +90,8 @@ void main() async {
       categoryRepository: categoryRepository,
       transactionRepository: transactionRepository,
       settingsRepository: settingsRepository,
+      authRepository: authRepository,
+      backupService: backupService,
       geminiVoiceService: geminiVoiceService,
       audioRecordingService: audioRecordingService,
       marketRepository: marketRepository,
@@ -74,6 +105,8 @@ class UangMuApp extends StatelessWidget {
   final CategoryRepositoryImpl categoryRepository;
   final TransactionRepositoryImpl transactionRepository;
   final SettingsRepository settingsRepository;
+  final AuthRepository? authRepository;
+  final FinancialBackupService? backupService;
   final GeminiVoiceService geminiVoiceService;
   final AudioRecordingService audioRecordingService;
   final MarketRepository? marketRepository;
@@ -85,6 +118,8 @@ class UangMuApp extends StatelessWidget {
     required this.categoryRepository,
     required this.transactionRepository,
     required this.settingsRepository,
+    this.authRepository,
+    this.backupService,
     required this.geminiVoiceService,
     required this.audioRecordingService,
     this.marketRepository,
@@ -100,6 +135,12 @@ class UangMuApp extends StatelessWidget {
     return MultiRepositoryProvider(
       providers: [
         RepositoryProvider<SettingsRepository>.value(value: settingsRepository),
+        if (authRepository != null)
+          RepositoryProvider<AuthRepository>.value(value: authRepository!),
+        if (backupService != null)
+          RepositoryProvider<FinancialBackupService>.value(
+            value: backupService!,
+          ),
         RepositoryProvider<CategoryRepository>.value(value: categoryRepository),
         RepositoryProvider<TransactionRepository>.value(
           value: transactionRepository,
@@ -177,9 +218,13 @@ class UangMuApp extends StatelessWidget {
                   '/widget-voice'
               ? const WidgetVoiceOverlayScreen()
               : (enablePinLock
-                    ? _PinGateWrapper(settingsRepository: settingsRepository)
+                    ? _PinGateWrapper(
+                        settingsRepository: settingsRepository,
+                        authRepository: authRepository,
+                      )
                     : MainNavigationScreen(
                         settingsRepository: settingsRepository,
+                        authRepository: authRepository,
                       )),
         ),
       ),
@@ -189,8 +234,12 @@ class UangMuApp extends StatelessWidget {
 
 class _PinGateWrapper extends StatefulWidget {
   final SettingsRepository settingsRepository;
+  final AuthRepository? authRepository;
 
-  const _PinGateWrapper({required this.settingsRepository});
+  const _PinGateWrapper({
+    required this.settingsRepository,
+    this.authRepository,
+  });
 
   @override
   State<_PinGateWrapper> createState() => _PinGateWrapperState();
@@ -289,6 +338,7 @@ class _PinGateWrapperState extends State<_PinGateWrapper>
     if (_unlocked) {
       return MainNavigationScreen(
         settingsRepository: widget.settingsRepository,
+        authRepository: widget.authRepository,
       );
     }
     if (!_enteredApp || _hasPin == null) {
@@ -459,10 +509,11 @@ class _PinGateWrapperState extends State<_PinGateWrapper>
                                           Flexible(
                                             child: Text.rich(
                                               TextSpan(
-                                                text: _assistantGreeting.substring(
-                                                  0,
-                                                  _typedCharacters,
-                                                ),
+                                                text: _assistantGreeting
+                                                    .substring(
+                                                      0,
+                                                      _typedCharacters,
+                                                    ),
                                                 style:
                                                     GoogleFonts.plusJakartaSans(
                                                       color: const Color(
@@ -473,8 +524,10 @@ class _PinGateWrapperState extends State<_PinGateWrapper>
                                                           FontWeight.w600,
                                                       height: 1.4,
                                                     ),
-                                                children: _typedCharacters >=
-                                                        _assistantGreeting.length
+                                                children:
+                                                    _typedCharacters >=
+                                                        _assistantGreeting
+                                                            .length
                                                     ? const [
                                                         TextSpan(text: ' 👌'),
                                                       ]

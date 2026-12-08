@@ -4,7 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/smooth_modal.dart';
-import '../../../calculator/presentation/screens/calculator_screen.dart';
+import '../../../auth/calculator/presentation/screens/calculator_screen.dart';
 import '../../../investment/presentation/screens/investment_screen.dart';
 import '../../../patungan/presentation/screens/patungan_screen.dart';
 import '../../../reminder/presentation/screens/reminder_screen.dart';

@@ -15,34 +15,6 @@ void main() {
       settingsRepo = SettingsRepositoryImpl();
     });
 
-    test('should return null when API key is not set', () async {
-      final key = await settingsRepo.getGeminiApiKey();
-      expect(key, isNull);
-    });
-
-    test('should save, retrieve and clear Gemini API key', () async {
-      await settingsRepo.saveGeminiApiKey('AIzaSyTest12345');
-      final retrieved = await settingsRepo.getGeminiApiKey();
-      expect(retrieved, 'AIzaSyTest12345');
-
-      await settingsRepo.clearGeminiApiKey();
-      final afterClear = await settingsRepo.getGeminiApiKey();
-      expect(afterClear, isNull);
-    });
-
-    test('should manage BYOK enabled state properly', () async {
-      final initial = await settingsRepo.isByokEnabled();
-      expect(initial, isFalse);
-
-      await settingsRepo.setByokEnabled(true);
-      final enabled = await settingsRepo.isByokEnabled();
-      expect(enabled, isTrue);
-
-      await settingsRepo.setByokEnabled(false);
-      final disabled = await settingsRepo.isByokEnabled();
-      expect(disabled, isFalse);
-    });
-
     test(
       'should default AI persona to supportiveFriend and persist updates',
       () async {
@@ -66,6 +38,29 @@ void main() {
       await settingsRepo.setAutoConfirmEnabled(false);
       expect(await settingsRepo.isAutoConfirmEnabled(), isFalse);
     });
+
+    test('should persist the assistant instruction', () async {
+      expect(await settingsRepo.getAssistantInstruction(), isEmpty);
+      await settingsRepo.setAssistantInstruction(' Namaku Pampam ');
+      expect(await settingsRepo.getAssistantInstruction(), 'Namaku Pampam');
+    });
+
+    test(
+      'clears Gemini key and BYOK flags stored by previous app versions',
+      () async {
+        FlutterSecureStorage.setMockInitialValues({
+          'gemini_api_key': 'legacy-secret',
+          'byok_enabled': 'true',
+        });
+        final legacySettings = SettingsRepositoryImpl();
+
+        await legacySettings.clearLegacyGeminiSettings();
+
+        final storage = const FlutterSecureStorage();
+        expect(await storage.read(key: 'gemini_api_key'), isNull);
+        expect(await storage.read(key: 'byok_enabled'), isNull);
+      },
+    );
 
     test('should read auto-confirm value saved with the legacy key', () async {
       FlutterSecureStorage.setMockInitialValues({

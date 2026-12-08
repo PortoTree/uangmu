@@ -54,6 +54,8 @@ dependencies:
   drift_flutter: any
   equatable: ^3.0.0
   shared_preferences: any
+  cryptography: ^2.9.0
+  file_picker: ^13.5.0
 
 dev_dependencies:
   flutter_test:

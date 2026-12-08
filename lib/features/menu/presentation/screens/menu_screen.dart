@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../category/presentation/screens/category_screen.dart';
-import '../../../calculator/presentation/screens/calculator_screen.dart';
+import '../../../auth/calculator/presentation/screens/calculator_screen.dart';
 import '../../../reminder/presentation/screens/reminder_screen.dart';
 import '../../../investment/presentation/screens/investment_screen.dart';
 

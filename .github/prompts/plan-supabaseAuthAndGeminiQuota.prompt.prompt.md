@@ -1,0 +1,46 @@
+## Plan: Kuota Gemini Gratis & Backup
+
+Membangun kuota gratis yang bisa ditegakkan untuk guest dan akun, memindahkan semua Gemini API keys ke server, serta menyediakan backup file lokal terenkripsi. Supabase sudah menjadi dependency dan tercantum di rencana produk, tetapi belum diinisialisasi pada app.
+
+**Steps**
+1. **Provider/key audit and go/no-go.** Inventory the nine API keys by Google Cloud project, model, quota, billing, and ownership. Gemini limits are per project, not per key. Keep keys only in server secrets. Before enabling cross-project routing, verify Google permits this multi-project app usage. Do not retry on a provider hard RPD/quota-exhausted response by switching projects; use failover for transient network/5xx failures only unless Google explicitly authorizes quota pooling. Keep an operator kill switch and provider/project usage monitoring.
+2. **Auth and access tiers.** Initialize Supabase in Flutter. Keep guest UX without a login screen using a silent anonymous Supabase session; server is authoritative for 5 prompts per Asia/Jakarta day, while a local counter mirrors remaining quota. Guest identity can be recreated after reinstall or on another device, so document the soft-limit/abuse tradeoff and apply backend throttling/CAPTCHA where supported. Add email/password sign-up, sign-in, email verification code, resend-code, sign-out, and password reset. Verified accounts receive 15 prompts per Asia/Jakarta day; before verification, guest-tier access remains. Configure production SMTP and email templates for numeric verification codes.
+3. **Server Gemini gateway and atomic quota.** Add a Supabase Edge Function (e.g. `gemini-proxy`) that validates the caller session and tier, reserves/increments one app quota unit per accepted user prompt, and proxies supported text/audio payloads to Gemini. Retries/internal synthesis calls for that prompt do not consume additional user quota, but are recorded for provider usage and global safety limits. Store all nine keys as server secrets. Use atomic database reservation to prevent concurrent requests exceeding 5/15. Enforce payload size/time limits for audio. Return structured quota-exhausted/reset metadata; fail closed on exhausted provider project quota rather than silently bypassing it.
+4. **Flutter voice migration and BYOK removal.** Refactor `GeminiVoiceService` so `processAudioFile`, `processTextPrompt`, and `synthesizeQueryAnswer` call the Edge Function instead of Google directly. Remove BYOK/API-key entry and client key lookup from settings/service; clear the locally stored BYOK key during migration. Preserve current voice parsing, query execution, and UI result contracts.
+5. **Local financial export/import.** Add a user-initiated backup file flow available to both guests and accounts, with no email-verification gate. Export wallets/balances, transactions, reminders, categories, and category rules; keep assistant instruction/persona, chat history, and other non-financial settings local and outside the archive. Use a versioned archive format with a manifest and encrypt it using a user-created backup password. Import must validate the archive, preview/confirm restore, and merge by stable IDs: add missing records, preserve existing local records on ID collision, report skipped duplicates, and never delete current local data. Provide the archive through the platform save/share UI; users must move the archive to another device themselves. No cloud sync/automatic restore is included. This avoids cloud financial-data tables/RLS but means lost backup file/password cannot be recovered and exports can become stale.
+6. **Verification and rollout.** Test signup/code verification/password reset, guest and verified quota boundaries, WIB reset, concurrent prompt reservations, 401/429/5xx responses, no BYOK fallback, and account data isolation. Test encrypted local export/import for guest and verified users, wrong-password/corrupt/unsupported-version rejection, round-trip data integrity, duplicate-safe merge, and backup exclusion of chat/persona/instructions. Use staging Supabase project and restricted test Gemini projects before enabling the nine-key pool; monitor costs, failure rates, and project quotas.
+
+**Relevant files**
+- `pubspec.yaml` — existing `supabase_flutter` dependency; pin/confirm versions during implementation.
+- `lib/main.dart` — Supabase initialization and provider/bootstrap wiring.
+- `lib/features/voice/data/services/gemini_voice_service.dart` — direct Google calls and `_getApiKey`; replace with gateway client.
+- `lib/features/voice/presentation/bloc/voice_bloc.dart` — audio/text handling and financial-query synthesis; preserve one user-prompt quota unit across internal model calls.
+- `lib/features/settings/domain/repositories/settings_repository.dart` and `lib/features/settings/data/repositories/settings_repository_impl.dart` — remove client BYOK methods and add auth/verification state ownership where appropriate.
+- `lib/features/settings/presentation/screens/settings_screen.dart` — remove API-key UI; add auth/account and backup status entrypoints.
+- `lib/core/database/app_database.dart` and local repositories — read a consistent snapshot of financial tables and restore/merge it safely.
+- `lib/features/settings/presentation/screens/settings_screen.dart` — add Export Backup and Import Backup actions available to all users.
+- `lib/features/backup/` — proposed archive codec, password-based encryption, version validation, file save/share, and restore service.
+- `supabase/config.toml`, `supabase/functions/gemini-proxy/`, and `supabase/migrations/` — Gemini proxy and quota ledger only; no cloud financial backup tables in this scope.
+
+**Verification**
+1. Unit-test quota date calculation for midnight Asia/Jakarta and atomic reservation at 5/15, including simultaneous calls.
+2. Integration-test Edge Function JWT/tier checks, one-charge-per-user-prompt semantics, provider transient failover, hard-quota fail-closed behavior, and server-secret isolation.
+3. Test email/password + numeric verification code + reset flow against Supabase staging with production-like SMTP configuration.
+4. Test encrypted local export/import for guest and account users, wrong password, corrupted/unsupported archive, round-trip data integrity, and duplicate-safe restore.
+5. Verify the archive contains wallets/balances, transactions, reminders, categories, and category rules, while excluding chat/persona/instructions.
+6. Before production, inspect all nine project quotas and confirm any multi-project routing complies with Gemini terms; otherwise deploy a single approved project and request official quota/billing increase.
+
+**Decisions**
+- Guest: 5 prompts/day; verified email/password account: 15 prompts/day; reset at 00:00 WIB.
+- One user-submitted prompt consumes one app quota unit, even if it causes internal synthesis/retries. Provider requests are tracked separately.
+- Auth provider is Supabase Auth; custom auth is explicitly out of scope. Use anonymous Supabase sessions for guest access, then email/password accounts with numeric email verification code. Email verification is required for 15/day; unverified users retain guest-tier access. Configure custom SMTP for production. Local export/import is available regardless of account or verification state.
+- Backup file scope: financial data, wallets, reminders, categories, and category rules. Assistant instruction/persona and chat history remain local and are excluded.
+- Backup is an explicit local file export/import, password-encrypted and versioned; there is no cloud sync or automatic cross-device restore. The user must retain both the file and password.
+- Remove BYOK and client-side API key storage; shared Gemini credentials remain server-side.
+- The user wants nine-key automatic routing when one key/project is exhausted. This is gated on verifying project mapping and provider authorization. Default design must not rotate after a hard provider quota/RPD error to evade project limits; transient service failures may use an approved failover project.
+- Guest local counter is for UI, not authoritative enforcement; the server enforces anonymous-session quota. Anonymous identity can be reset/recreated, so it is not a permanent per-person identity.
+
+**Further Considerations**
+1. Google says Gemini API limits are per project, API keys must not be exposed in production clients, and recommends a backend proxy: [rate limits](https://aistudio.google.com/docs/rate-limits), [API key security](https://aistudio.google.com/docs/api-key). Cross-project quota rotation must be reviewed against current terms and explicit approval.
+2. Supabase supports anonymous auth and email/password auth; anonymous sessions can be lost across sign-out, data clear, or device change. Production email verification needs SMTP configuration: [anonymous auth](https://supabase.com/docs/guides/auth/auth-anonymous), [password auth](https://supabase.com/docs/guides/auth/passwords), [Edge Function auth](https://supabase.com/docs/guides/functions/auth).
+3. Restore is fixed to a non-destructive ID-based merge: add missing records, preserve current same-ID records, report skipped duplicates, and do not delete local records. The export password cannot be recovered; the UI must warn users to retain the password and file.
